@@ -14,6 +14,7 @@ const includeItems = [
     'assets',
     'articles',
     'app.js',
+    'team.js',
     'index.html',
     'loading.css',
     'style.css',

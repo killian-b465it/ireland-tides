@@ -9701,7 +9701,13 @@ window.submitClubEvent = async () => {
 
 let allMarketplaceListings = [];
 let currentMarketplaceFilter = 'all';
+let currentMarketplaceSearch = '';
 let currentListingPhotoData = null;
+
+window.handleMarketplaceSearch = (term) => {
+  currentMarketplaceSearch = (term || '').toLowerCase().trim();
+  renderMarketplace();
+};
 
 let marketplaceListenerAttached = false;
 window.loadMarketplaceFromFirebase = () => {
@@ -9716,6 +9722,13 @@ window.loadMarketplaceFromFirebase = () => {
       allMarketplaceListings = [];
     }
     renderMarketplace();
+  }, (err) => {
+    console.error("Marketplace Firebase read error:", err);
+    marketplaceListenerAttached = false;
+    const grid = document.getElementById('marketplace-grid');
+    if (grid && (!allMarketplaceListings || allMarketplaceListings.length === 0)) {
+      grid.innerHTML = '<p style="text-align: center; color: var(--text-muted); width: 100%;">Unable to load listings right now. Please check connection and permissions.</p>';
+    }
   });
 };
 
@@ -9731,7 +9744,7 @@ window.loadMarketplaceFromFirebase = () => {
 
 window.filterMarketplace = (category) => {
   currentMarketplaceFilter = category;
-  const btns = ['btn-market-all', 'btn-market-rods', 'btn-market-reels', 'btn-market-lures', 'btn-market-other'];
+  const btns = ['btn-market-all', 'btn-market-rods', 'btn-market-reels', 'btn-market-lures', 'btn-market-clothing', 'btn-market-other'];
   btns.forEach(btn => {
     const el = document.getElementById(btn);
     if(el) {
@@ -9744,6 +9757,7 @@ window.filterMarketplace = (category) => {
   if(category === 'Rods') activeBtnId = 'btn-market-rods';
   if(category === 'Reels') activeBtnId = 'btn-market-reels';
   if(category === 'Lures & Tackle') activeBtnId = 'btn-market-lures';
+  if(category === 'Clothing') activeBtnId = 'btn-market-clothing';
   if(category === 'Other') activeBtnId = 'btn-market-other';
   
   const activeEl = document.getElementById(activeBtnId);
@@ -9764,13 +9778,28 @@ window.renderMarketplace = () => {
     filtered = filtered.filter(item => item.category === currentMarketplaceFilter);
   }
 
+  if (currentMarketplaceSearch) {
+    filtered = filtered.filter(item => {
+      const q = currentMarketplaceSearch;
+      return (item.title && item.title.toLowerCase().includes(q)) ||
+             (item.description && item.description.toLowerCase().includes(q)) ||
+             (item.category && item.category.toLowerCase().includes(q)) ||
+             (item.sellerName && item.sellerName.toLowerCase().includes(q));
+    });
+  }
+
   if (filtered.length === 0) {
-    grid.innerHTML = '<p style="text-align: center; color: var(--text-muted); width: 100%;">No listings found in this category. Be the first to post!</p>';
+    const msg = currentMarketplaceSearch ? ('No listings matching "' + sanitizeHTML(currentMarketplaceSearch) + '".') : 'No listings found in this category. Be the first to post!';
+    grid.innerHTML = '<p style="text-align: center; color: var(--text-muted); width: 100%;">' + msg + '</p>';
     return;
   }
 
   grid.innerHTML = filtered.map(item => {
-    const canDelete = state.user && (state.user.email === item.sellerEmail || state.user.isAdmin);
+    const isSeller = state.user && (
+      (item.sellerId && state.user.id === item.sellerId) ||
+      (item.sellerEmail && state.user.email === item.sellerEmail)
+    );
+    const canDelete = isSeller || (state.user && state.user.isAdmin);
     const isSold = item.status === 'sold';
     const isPending = item.status === 'pending';
     const statusBanner = isSold ? `<div style="position:absolute; top:10px; right:10px; background:rgba(255,50,50,0.9); color:white; padding:4px 10px; border-radius:4px; font-weight:bold; z-index:10; font-size:0.8rem; box-shadow: 0 2px 5px rgba(0,0,0,0.5);">SOLD</div>` :
@@ -9819,12 +9848,21 @@ window.openCreateListingModal = () => {
   document.getElementById('listing-price').value = '';
   document.getElementById('listing-desc').value = '';
   document.getElementById('listing-photo').value = '';
+  const previewWrap = document.getElementById('listing-photo-preview-wrap');
+  if (previewWrap) previewWrap.style.display = 'none';
+  const previewImg = document.getElementById('listing-photo-preview');
+  if (previewImg) previewImg.src = '';
   currentListingPhotoData = null;
   document.getElementById('create-listing-modal').classList.add('active');
 };
 
 window.closeCreateListingModal = () => {
   document.getElementById('create-listing-modal').classList.remove('active');
+  const previewWrap = document.getElementById('listing-photo-preview-wrap');
+  if (previewWrap) previewWrap.style.display = 'none';
+  const previewImg = document.getElementById('listing-photo-preview');
+  if (previewImg) previewImg.src = '';
+  currentListingPhotoData = null;
 };
 
 const listingPhotoInput = document.getElementById('listing-photo');
@@ -9832,13 +9870,23 @@ if (listingPhotoInput) {
   listingPhotoInput.addEventListener('change', async function(e) {
     const file = e.target.files[0];
     if (!file) return;
+    const previewWrap = document.getElementById('listing-photo-preview-wrap');
+    const previewImg = document.getElementById('listing-photo-preview');
     try {
       currentListingPhotoData = await compressImage(file, 800);
+      if (previewImg && previewWrap) {
+        previewImg.src = currentListingPhotoData;
+        previewWrap.style.display = 'flex';
+      }
     } catch (err) {
       console.error("Compression failed:", err);
       const reader = new FileReader();
       reader.onload = function(event) {
         currentListingPhotoData = event.target.result;
+        if (previewImg && previewWrap) {
+          previewImg.src = currentListingPhotoData;
+          previewWrap.style.display = 'flex';
+        }
       };
       reader.readAsDataURL(file);
     }
@@ -9846,7 +9894,7 @@ if (listingPhotoInput) {
 }
 
 window.submitListing = async () => {
-  if (!state.user) return;
+  if (!state.user) return openAuthModal();
   const title = document.getElementById('listing-title').value.trim();
   const price = document.getElementById('listing-price').value.trim();
   const category = document.getElementById('listing-category').value;
@@ -9855,6 +9903,12 @@ window.submitListing = async () => {
 
   if (!title || !price || !description || !currentListingPhotoData) {
     return alert("Please fill out all fields and upload a photo.");
+  }
+
+  const submitBtn = document.getElementById('btn-submit-listing');
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Posting...';
   }
 
   try {
@@ -9869,6 +9923,7 @@ window.submitListing = async () => {
       status: 'available',
       photo: currentListingPhotoData,
       sellerName: state.user.name || 'Angler',
+      sellerEmail: state.user.email || '',
       sellerId: state.user.id,
       createdAt: new Date().toISOString()
     });
@@ -9877,6 +9932,12 @@ window.submitListing = async () => {
   } catch (err) {
     console.error("Failed to submit listing:", err);
     alert("Failed to submit listing. Error: " + err.message);
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Post Listing';
+    }
+    return;
   }
 };
 

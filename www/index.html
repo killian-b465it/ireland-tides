@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="style.css?v=3.5.1">
+  <link rel="stylesheet" href="style.css?v=3.5.2">
 
 
   <!-- Firebase SDK -->
@@ -1460,11 +1460,17 @@
         <button class="btn btn-primary" style="margin: 20px auto 0;" onclick="openCreateListingModal()">+ Create Listing</button>
       </div>
 
+      <!-- Marketplace Search & Filters -->
+      <div style="max-width: 480px; margin: 0 auto 16px; position: relative;">
+        <input type="text" id="marketplace-search-input" class="auth-input" placeholder="🔍 Search tackle, rods, reels, brands..." oninput="handleMarketplaceSearch(this.value)" style="border-radius: 25px; padding: 10px 20px; width: 100%; box-shadow: 0 2px 10px rgba(0,0,0,0.2);">
+      </div>
+
       <div class="marketplace-filters" style="display: flex; gap: 10px; margin-bottom: 20px; justify-content: center; flex-wrap: wrap;">
         <button class="btn active" id="btn-market-all" onclick="filterMarketplace('all')" style="border-radius: 20px;">All</button>
         <button class="btn btn-outline" id="btn-market-rods" onclick="filterMarketplace('Rods')" style="border-radius: 20px;">Rods</button>
         <button class="btn btn-outline" id="btn-market-reels" onclick="filterMarketplace('Reels')" style="border-radius: 20px;">Reels</button>
         <button class="btn btn-outline" id="btn-market-lures" onclick="filterMarketplace('Lures & Tackle')" style="border-radius: 20px;">Lures & Tackle</button>
+        <button class="btn btn-outline" id="btn-market-clothing" onclick="filterMarketplace('Clothing')" style="border-radius: 20px;">Clothing</button>
         <button class="btn btn-outline" id="btn-market-other" onclick="filterMarketplace('Other')" style="border-radius: 20px;">Other</button>
       </div>
 
@@ -2799,11 +2805,18 @@
         <textarea id="listing-desc" class="auth-input" placeholder="Describe the item, condition, and your general location for pickup/postage..." rows="4" style="margin-bottom:15px; resize:vertical;"></textarea>
         
         <label style="display:block; margin-bottom: 5px; font-weight: bold; color: var(--text-muted);">Photo (Required)</label>
-        <input type="file" id="listing-photo" accept="image/*" class="auth-input" style="margin-bottom:20px;">
+        <input type="file" id="listing-photo" accept="image/*" class="auth-input" style="margin-bottom:10px;">
+        <div id="listing-photo-preview-wrap" style="display: none; align-items: center; gap: 12px; margin-bottom: 20px; padding: 10px; background: rgba(0,212,255,0.05); border-radius: 8px; border: 1px solid rgba(0,212,255,0.2);">
+          <img id="listing-photo-preview" src="" style="width: 70px; height: 70px; object-fit: cover; border-radius: 6px; border: 1px solid var(--accent-primary);">
+          <div style="flex: 1;">
+            <span style="font-size: 0.85rem; font-weight: 600; color: var(--accent-primary); display: block;">✓ Photo Ready</span>
+            <span style="font-size: 0.75rem; color: var(--text-muted);">Image optimized and ready to post</span>
+          </div>
+        </div>
         
         <div style="display: flex; gap: 10px; justify-content: flex-end;">
           <button class="btn btn-outline" onclick="closeCreateListingModal()">Cancel</button>
-          <button class="btn btn-primary" onclick="submitListing()">Post Listing</button>
+          <button class="btn btn-primary" id="btn-submit-listing" onclick="submitListing()">Post Listing</button>
         </div>
       </div>
     </div>

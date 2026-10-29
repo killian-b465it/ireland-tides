@@ -45,6 +45,14 @@
     "teamMembers": {
       ".read": true,
       ".write": true
+    },
+    "marketplace": {
+      ".read": true,
+      ".write": true
+    },
+    "chats": {
+      ".read": true,
+      ".write": true
     }
   }
 }
