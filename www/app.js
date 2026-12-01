@@ -897,6 +897,24 @@ function verifySubscriptionStatus() {
   return;
 }
 
+function saveAllUsersCache(users = state.allUsers) {
+  try {
+    const compact = (users || []).map(u => {
+      if (!u || typeof u !== 'object') return u;
+      const copy = { ...u };
+      delete copy.notifications;
+      delete copy.messages;
+      if (typeof copy.avatar === 'string' && copy.avatar.length > 4096) {
+        delete copy.avatar;
+      }
+      return copy;
+    });
+    localStorage.setItem('fishing_all_users', JSON.stringify(compact));
+  } catch (e) {
+    console.warn('Could not cache allUsers in localStorage:', e.message);
+  }
+}
+
 /**
  * Save user session locally without pushing to Firebase
  */
@@ -904,10 +922,14 @@ function saveLocalUserSession() {
   if (!state.user) return;
   normalizeUserRoleFields(state.user);
 
-  if (state.user.remember || localStorage.getItem('fishing_user')) {
-    localStorage.setItem('fishing_user', JSON.stringify(state.user));
-  } else {
-    sessionStorage.setItem('fishing_user', JSON.stringify(state.user));
+  try {
+    if (state.user.remember || localStorage.getItem('fishing_user')) {
+      localStorage.setItem('fishing_user', JSON.stringify(state.user));
+    } else {
+      sessionStorage.setItem('fishing_user', JSON.stringify(state.user));
+    }
+  } catch (e) {
+    console.warn('Could not save local user session:', e.message);
   }
 }
 
@@ -948,7 +970,7 @@ function syncUserToFirebase(user) {
 
 function loadUsersFromFirebase(callback) {
   if (!firebaseDB) {
-    callback([]);
+    callback(state.allUsers || []);
     return;
   }
 
@@ -958,7 +980,7 @@ function loadUsersFromFirebase(callback) {
       const users = [];
       snapshot.forEach((childSnapshot) => {
         const val = childSnapshot.val();
-        if (val) {
+        if (val && typeof val === 'object') {
           if (!val.id) val.id = childSnapshot.key;
           users.push(val);
         }
@@ -966,11 +988,11 @@ function loadUsersFromFirebase(callback) {
       callback(users);
     }, (error) => {
       console.warn('Firebase load failed:', error.message);
-      callback([]);
+      callback(state.allUsers || []);
     });
   } catch (e) {
     console.warn('Firebase load error:', e.message);
-    callback([]);
+    callback(state.allUsers || []);
   }
 }
 
@@ -1017,7 +1039,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Ensure all users are loaded so community profiles work for everyone
   loadUsersFromFirebase((users) => {
     state.allUsers = users;
-    localStorage.setItem('fishing_all_users', JSON.stringify(users));
+    saveAllUsersCache(users);
   });
 
   // Verify Pro subscription status on app load (runs once daily)
@@ -6006,15 +6028,20 @@ function loadAdminDashboard() {
   applyDashboardRoleUI();
   loadStationInsights();
 
+  // Render cached users immediately if available, then refresh live from Firebase
+  if (Array.isArray(state.allUsers) && state.allUsers.length > 0) {
+    loadUsersTable();
+  }
+
   // Load users from Firebase for the staff table
   loadUsersFromFirebase((users) => {
     state.allUsers = users;
-    localStorage.setItem('fishing_all_users', JSON.stringify(users));
     if (isAdmin()) {
       // Auto-cleanup old deactivated users (admin only)
       cleanupDeactivatedUsers();
     }
     loadUsersTable();
+    saveAllUsersCache(state.allUsers);
   });
 
   loadModeratorRequests();
@@ -6098,8 +6125,9 @@ function loadUsersTable() {
   });
 
   const filteredUsers = sortedUsers.filter(u => {
-    const email = u.email || '';
-    const name = u.name || '';
+    if (!u || typeof u !== 'object') return false;
+    const email = String(u.email || '');
+    const name = String(u.name || '');
     return email.toLowerCase().includes(searchTerm) || name.toLowerCase().includes(searchTerm);
   });
 
@@ -6117,12 +6145,15 @@ function loadUsersTable() {
   tbody.innerHTML = filteredUsers.map(u => {
     const joinDate = u.joinDate ? new Date(u.joinDate).toLocaleDateString('en-GB') : 'N/A';
     const isActive = u.active !== false;
-    const plan = u.plan || 'free';
+    const plan = String(u.plan || 'free');
+    const userName = String(u.name || 'Unknown');
+    const userEmail = String(u.email || '');
     const userRole = getUserRole(u);
     const targetIsAdmin = userRole === 'admin';
-    const targetIsRootAdmin = isRootAdminEmail(u.email);
+    const targetIsRootAdmin = isRootAdminEmail(userEmail);
     const isSelf = state.user && state.user.id === u.id;
-    const safeNameAttr = (u.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const safeNameAttr = userName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const safeEmailAttr = userEmail.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
     const roleBadgeHtml = userRole === 'admin'
       ? '<span class="role-badge role-admin">👑 Admin</span>'
@@ -6141,7 +6172,7 @@ function loadUsersTable() {
 
     let actionsHtml = '';
     if (callerIsAdmin) {
-      const pwd = u.password || '******';
+      const pwd = String(u.password || '******');
       actionsHtml = `
         ${hasFishBadge ?
           `<button style="color: #ff4d4d; font-weight: bold;" onclick="removeBadgeFromList('${u.id}', '${safeNameAttr}')">❌ Remove Fish of Month</button>` :
@@ -6152,8 +6183,8 @@ function loadUsersTable() {
           `<button style="color: #10b981; font-weight: bold;" onclick="awardAmbassadorBadge('${u.id}', '${safeNameAttr}')">🌟 Award Ambassador</button>`
         }
         <button onclick="adminOpenSupportTicket('${u.id}', '${safeNameAttr}')">💬 Open Support Ticket</button>
-        <button onclick="openEmailCenter('${u.email}')">📧 Email Member</button>
-        <button onclick="openUsernameEditor('${u.id}', '${safeNameAttr}', '${u.email}')">✏️ Edit Username</button>
+        <button onclick="openEmailCenter('${safeEmailAttr}')">📧 Email Member</button>
+        <button onclick="openUsernameEditor('${u.id}', '${safeNameAttr}', '${safeEmailAttr}')">✏️ Edit Username</button>
         <button onclick="changeUserPassword('${u.id}')">🔑 Change Password</button>
         ${!targetIsRootAdmin && !isSelf ? `<button onclick="openStrikeModal('${u.id}')" style="color: #ffab00;">⚠️ Issue Strike (${strikeCount}/3)</button>` : ''}
         ${strikeCount > 0 ? `<button onclick="clearUserStrikes('${u.id}')" style="color: #34d399;">🧹 Clear Strikes</button>` : ''}
@@ -6169,8 +6200,8 @@ function loadUsersTable() {
 
       return `
         <tr>
-          <td>${sanitizeHTML(u.name || 'Unknown')} ${strikeBadgeHtml}</td>
-          <td style="font-size: 0.8rem;">${sanitizeHTML(u.email)}</td>
+          <td>${sanitizeHTML(userName)} ${strikeBadgeHtml}</td>
+          <td style="font-size: 0.8rem;">${sanitizeHTML(userEmail)}</td>
           <td><code style="font-size: 0.8rem;">${sanitizeHTML(pwd)}</code></td>
           <td>${roleBadgeHtml}</td>
           <td><span class="badge ${plan === 'pro' ? 'pro' : ''}">${plan.toUpperCase()}</span></td>
@@ -6194,7 +6225,7 @@ function loadUsersTable() {
       actionsHtml = `
         <button onclick="adminOpenSupportTicket('${u.id}', '${safeNameAttr}')">💬 Open Support Ticket</button>
         ${canModerateTarget ? `
-          <button onclick="openUsernameEditor('${u.id}', '${safeNameAttr}', '${u.email}')">✏️ Edit Username</button>
+          <button onclick="openUsernameEditor('${u.id}', '${safeNameAttr}', '${safeEmailAttr}')">✏️ Edit Username</button>
           <button onclick="openStrikeModal('${u.id}')" style="color: #ffab00;">⚠️ Issue Strike (${strikeCount}/3)</button>
           <button onclick="toggleUserStatus('${u.id}')">${isActive ? '🔴 Deactivate' : '🟢 Activate'}</button>
           <button onclick="openModRequestModal('${u.id}', 'password_change')" style="color: var(--accent-primary);">🔑 Request Password Change</button>
@@ -6204,8 +6235,8 @@ function loadUsersTable() {
 
       return `
         <tr>
-          <td>${sanitizeHTML(u.name || 'Unknown')} ${strikeBadgeHtml}</td>
-          <td style="font-size: 0.8rem;">${sanitizeHTML(u.email)}</td>
+          <td>${sanitizeHTML(userName)} ${strikeBadgeHtml}</td>
+          <td style="font-size: 0.8rem;">${sanitizeHTML(userEmail)}</td>
           <td>${roleBadgeHtml}</td>
           <td><span class="badge ${plan === 'pro' ? 'pro' : ''}">${plan.toUpperCase()}</span></td>
           <td>${joinDate}</td>
@@ -6269,7 +6300,7 @@ window.setUserRole = async (userId, newRole) => {
   }
 
   // Persist in local allUsers cache
-  localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
+  saveAllUsersCache();
 
   // If the current logged-in user was modified, sync session immediately
   if (state.user && state.user.id === userId) {
@@ -6319,7 +6350,7 @@ window.deleteUserAccount = async (userId) => {
 
     // Remove from local state
     state.allUsers = state.allUsers.filter(u => u.id !== userId);
-    localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
+    saveAllUsersCache();
 
     logModerationAction('Account Deleted', `Permanently deleted account ${user.email}`, user.email);
     alert(`Account for ${user.email} has been permanently deleted.`);
@@ -6416,7 +6447,7 @@ window.changeUserPassword = (userId) => {
   user.password = newPassword.trim();
 
   // Sync changed locally and globally
-  localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
+  saveAllUsersCache();
   syncUserToFirebase(user);
 
   logModerationAction('Password Changed', `Updated password for ${user.email}`, user.email);
@@ -6467,7 +6498,7 @@ window.giftProSubscription = (userId) => {
   // Expiration in 30 days
   user.proExpirationDate = Date.now() + (30 * 24 * 60 * 60 * 1000);
 
-  localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
+  saveAllUsersCache();
   syncUserToFirebase(user);
 
   // If this is the current user, update their state too
@@ -6504,7 +6535,7 @@ window.toggleUserStatus = (userId) => {
   }
 
   // Sync changes locally and globally
-  localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
+  saveAllUsersCache();
   if (firebaseDB) {
     firebaseDB.ref('users/' + userId).update({
       active: user.active,
@@ -6723,7 +6754,7 @@ window.submitUserStrike = async () => {
 
   user.strikes = strikes;
   user.strikeCount = strikes.length;
-  localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
+  saveAllUsersCache();
 
   try {
     if (firebaseDB) {
@@ -6775,7 +6806,7 @@ window.clearUserStrikes = async (userId) => {
 
   user.strikes = [];
   user.strikeCount = 0;
-  localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
+  saveAllUsersCache();
 
   try {
     if (firebaseDB) {
@@ -6988,7 +7019,7 @@ window.approveModRequest = async (reqId) => {
         });
       }
       state.allUsers = state.allUsers.filter(u => u.id !== req.targetUserId);
-      localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
+      saveAllUsersCache();
       loadUsersTable();
       if (typeof sendNotification === 'function' && req.requestedById) {
         sendNotification(req.requestedById, 'Deletion Request Approved ✅', `Your request to delete ${req.targetUserEmail} was approved.`);
@@ -7015,7 +7046,7 @@ window.approveModRequest = async (reqId) => {
       const userObj = state.allUsers.find(u => u.id === req.targetUserId);
       if (userObj) {
         userObj.password = newPassword.trim();
-        localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
+        saveAllUsersCache();
       }
       loadUsersTable();
       if (typeof sendNotification === 'function' && req.requestedById) {
@@ -7083,7 +7114,7 @@ function cleanupDeactivatedUsers() {
       state.allUsers = state.allUsers.filter(user => user.id !== u.id);
     });
     // Update local storage
-    localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
+    saveAllUsersCache();
   }
 }
 
@@ -7636,7 +7667,7 @@ function registerUserInSystem(user) {
   // Sync to Firebase
   syncUserToFirebase(userData);
 
-  localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
+  saveAllUsersCache();
 }
 
 // ============================================
@@ -8226,7 +8257,7 @@ window.saveUsername = async () => {
     if (targetUser) {
       targetUser.name = newUsername;
       targetUser.username = newUsername;
-      localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
+      saveAllUsersCache();
     }
 
     logModerationAction('Username Edited', `Changed username for ${targetUser?.email || userId} to "${newUsername}"`, targetUser?.email || userId);
