@@ -21,11 +21,15 @@ const firebaseConfig = {
 // Initialize Firebase
 let firebaseApp = null;
 let firebaseDB = null;
+let firebaseAuth = null;
 
 try {
   if (typeof firebase !== 'undefined') {
     firebaseApp = firebase.initializeApp(firebaseConfig);
     firebaseDB = firebase.database();
+    if (typeof firebase.auth === 'function') {
+      firebaseAuth = firebase.auth();
+    }
     console.log('Firebase initialized for user sync');
   }
 } catch (e) {
@@ -123,12 +127,8 @@ const CONFIG = {
     streetView: 'DEMO_KEY_PLACEHOLDER', // Replace with valid Google Maps API Key
     stripePublishable: 'pk_live_51PWJQERsc2tHXy0gV05ejlWaH6mwy4Xfqvfa7cSqUTdZaK6eFr4oEFYlXsZyeutnrlKzOmsRW7VDZkAQ4yO0XVu7004MBj4h9Q'
   },
-  // Admin emails - users with these emails get admin access
+  // Admin emails - users with these emails get root admin access (authenticated via Firebase Auth)
   ADMIN_EMAILS: ['info@irishfishinghub.com', 'irishfishinghub@gmail.com'],
-  // Admin password - required for admin accounts
-  // [SECURITY WARNING] In a production environment, this should never be hardcoded on the client-side.
-  // Use Firebase Authentication's custom claims or a secure backend for admin verification.
-  ADMIN_PASSWORD: 'IrishTides2026!',
   // Integration endpoints
   STRIPE_API_ENDPOINT: (window.location.hostname === 'localhost' && !window.Capacitor) ? 'http://localhost:3000' : 'https://api.irishfishinghub.com'
 };
@@ -5229,15 +5229,21 @@ function updateAuthModalContent() {
 
 window.handleAuthSubmit = async () => {
   console.log("[Auth Flow] handleAuthSubmit started");
-  const email = document.getElementById('auth-email').value;
-  const username = document.getElementById('auth-username').value;
+  const email = (document.getElementById('auth-email').value || '').trim();
+  const username = (document.getElementById('auth-username').value || '').trim();
   const password = document.getElementById('auth-password').value;
   if (!email) return alert('Please enter your email address.');
 
+  const emailLower = email.toLowerCase();
+  const isAdminEmail = isRootAdminEmail(emailLower);
+
   if (state.authMode === 'signup') {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    if (!emailRegex.test(emailLower)) {
       return alert('Please enter a valid email address (e.g. name@example.com).');
+    }
+    if (isAdminEmail) {
+      return alert('This email is reserved for administrators. Please log in instead.');
     }
   }
 
@@ -5246,122 +5252,189 @@ window.handleAuthSubmit = async () => {
   const remember = document.getElementById('auth-remember').checked;
   const termsCheckbox = document.getElementById('auth-terms');
 
-  console.log("[Auth Flow] Mode:", state.authMode);
-
   // Enforce Terms & Conditions acceptance on Signup
   if (state.authMode === 'signup') {
     if (!termsCheckbox || !termsCheckbox.checked) {
-      console.log("[Auth Flow] Terms not checked");
       return alert('You must agree to the Terms & Conditions and Privacy Policy to create an account.');
     }
-    console.log("[Auth Flow] Terms checked successfully");
+    if (password.length < 6) {
+      return alert('Password must be at least 6 characters long.');
+    }
   }
 
-  // Check if admin email - require correct password
-  const isAdminEmail = CONFIG.ADMIN_EMAILS.map(e => e.toLowerCase()).includes(email.toLowerCase());
-  if (isAdminEmail) {
-    if (password !== CONFIG.ADMIN_PASSWORD) {
-      return alert('Invalid admin password.');
-    }
-    // Admin credentials valid - Force login
-    state.user = {
-      id: email.includes('admin') ? 'admin_main_root' : 'support_main_root',
-      name: email.includes('admin') ? 'Administrator' : 'Customer Support',
-      email: email.toLowerCase(),
-      plan: 'pro',
-      remember: remember,
-      betaProUser: true,
-      joinDate: Date.now(),
-      role: 'admin',
-      isAdmin: true,
-      isModerator: false
-    };
-
-    state.user.remember = remember;
-    registerUserInSystem(state.user);
-    if (remember) {
-      localStorage.setItem('fishing_user', JSON.stringify(state.user));
-      sessionStorage.removeItem('fishing_user');
-    } else {
-      sessionStorage.setItem('fishing_user', JSON.stringify(state.user));
-      localStorage.removeItem('fishing_user');
-    }
-    updateAuthUI();
-    closeAuthModal();
-    return;
-  }
-
-  console.log("[Auth Flow] About to check Firebase");
-
-  // For non-admin users, check Firebase for existing account
-  if (!isAdminEmail && firebaseDB) {
+  const findRtdbUserByEmail = async (targetEmail) => {
+    if (!firebaseDB) return null;
     try {
-      console.log("[Auth Flow] Querying Firebase for email:", email);
-      const snapshot = await firebaseDB.ref('users').orderByChild('email').equalTo(email.toLowerCase()).once('value');
-      const firebaseUser = snapshot.val();
-      console.log("[Auth Flow] Firebase email check result:", firebaseUser);
+      const snapshot = await firebaseDB.ref('users').orderByChild('email').equalTo(targetEmail).once('value');
+      const val = snapshot.val();
+      if (!val) return null;
+      const userId = Object.keys(val)[0];
+      return { userId, userData: val[userId] };
+    } catch (e) {
+      console.warn('[Auth Flow] RTDB lookup skipped/failed:', e.message);
+      return null;
+    }
+  };
 
+  if (firebaseDB || firebaseAuth) {
+    try {
       if (state.authMode === 'login') {
-        if (!firebaseUser) {
-          return alert('No account found with this email. Please sign up first!');
+        let authUser = null;
+        let authError = null;
+
+        // 1. Try Firebase Auth first (so auth != null rules are satisfied when enabled)
+        if (firebaseAuth && typeof firebaseAuth.signInWithEmailAndPassword === 'function') {
+          try {
+            const cred = await firebaseAuth.signInWithEmailAndPassword(emailLower, password);
+            authUser = cred.user;
+          } catch (err) {
+            authError = err;
+            console.warn('[Auth Flow] Firebase Auth signIn fallback check:', err.code || err.message);
+          }
         }
 
-        const userId = Object.keys(firebaseUser)[0];
-        const userData = firebaseUser[userId];
+        // 2. Look up user profile in RTDB
+        const rtdbMatch = await findRtdbUserByEmail(emailLower);
 
-        if (userData.password && userData.password !== password) {
-          return alert('Incorrect password. Please try again.');
+        if (authUser) {
+          if (rtdbMatch) {
+            const { userId, userData } = rtdbMatch;
+            if (userData.active === false && !isAdminEmail) {
+              if (firebaseAuth) await firebaseAuth.signOut().catch(() => {});
+              return alert('Your account has been deactivated. Please contact info@irishfishinghub.com if you believe this is a mistake.');
+            }
+            state.user = normalizeUserRoleFields({
+              ...userData,
+              id: userId,
+              authUid: authUser.uid,
+              remember: remember,
+              plan: userData.plan || 'pro',
+              betaProUser: userData.betaProUser !== undefined ? userData.betaProUser : true,
+              passwordUpdatedByAdmin: false
+            });
+          } else {
+            // Firebase Auth account exists without an RTDB record yet (e.g. created in Firebase Console)
+            const rootId = isAdminEmail
+              ? (emailLower.includes('admin') ? 'admin_main_root' : 'support_main_root')
+              : authUser.uid;
+            const defaultName = isAdminEmail
+              ? (emailLower.includes('admin') ? 'Administrator' : 'Customer Support')
+              : (authUser.displayName || emailLower.split('@')[0]);
+            state.user = normalizeUserRoleFields({
+              id: rootId,
+              authUid: authUser.uid,
+              name: defaultName,
+              email: emailLower,
+              plan: 'pro',
+              remember: remember,
+              betaProUser: true,
+              joinDate: Date.now(),
+              active: true
+            });
+          }
+        } else {
+          // Hybrid fallback for legacy RTDB accounts not yet enrolled in Firebase Auth (or if Email/Password isn't enabled yet)
+          if (!rtdbMatch) {
+            if (isAdminEmail) {
+              return alert('Admin account not found or invalid credentials. Ensure the admin account exists in Firebase Authentication (or sign in with Google).');
+            }
+            if (authError && authError.code === 'auth/wrong-password') {
+              return alert('Incorrect password. Please try again.');
+            }
+            return alert('No account found with this email. Please sign up first!');
+          }
+
+          const { userId, userData } = rtdbMatch;
+          if (userData.active === false && !isAdminEmail) {
+            return alert('Your account has been deactivated. Please contact info@irishfishinghub.com if you believe this is a mistake.');
+          }
+          if (userData.password && userData.password !== password) {
+            return alert('Incorrect password. Please try again.');
+          }
+          if (!userData.password && authError) {
+            return alert('Incorrect password or authentication error. Please try again.');
+          }
+
+          let enrolledUid = userData.authUid || null;
+          // Auto-enroll legacy user into Firebase Auth if Email/Password is enabled and user didn't exist in Auth
+          if (firebaseAuth && authError && authError.code === 'auth/user-not-found' && typeof firebaseAuth.createUserWithEmailAndPassword === 'function') {
+            try {
+              const enrollCred = await firebaseAuth.createUserWithEmailAndPassword(emailLower, password);
+              enrolledUid = enrollCred.user?.uid || enrolledUid;
+            } catch (enrollErr) {
+              console.warn('[Auth Flow] Auto-enroll skipped:', enrollErr.code || enrollErr.message);
+            }
+          }
+
+          state.user = normalizeUserRoleFields({
+            ...userData,
+            id: userId,
+            authUid: enrolledUid,
+            remember: remember,
+            plan: userData.plan || 'pro',
+            betaProUser: userData.betaProUser !== undefined ? userData.betaProUser : true
+          });
         }
-
-        if (userData.active === false) {
-          return alert('Your account has been deactivated. Please contact info@irishfishinghub.com if you believe this is a mistake.');
-        }
-
-        state.user = normalizeUserRoleFields({
-          ...userData,
-          id: userId,
-          remember: remember,
-          plan: userData.plan || 'pro',
-          betaProUser: userData.betaProUser !== undefined ? userData.betaProUser : true
-        });
-
       } else {
         // SIGNUP
-        if (firebaseUser) {
+        if (!username) return alert('Please enter a username.');
+
+        const existingMatch = await findRtdbUserByEmail(emailLower);
+        if (existingMatch) {
           return alert('An account with this email already exists. Please login instead!');
         }
 
-        if (!username) return alert('Please enter a username.');
-
-        console.log("[Auth Flow] Checking if username is taken:", username);
-        const usernameSnapshot = await firebaseDB.ref('users').orderByChild('name').equalTo(username).once('value');
-        console.log("[Auth Flow] Firebase username check result:", usernameSnapshot.val());
-
-        if (usernameSnapshot.val()) {
-          return alert('This username is already taken. Please choose another.');
+        if (firebaseDB) {
+          const usernameSnapshot = await firebaseDB.ref('users').orderByChild('name').equalTo(username).once('value');
+          if (usernameSnapshot.val()) {
+            return alert('This username is already taken. Please choose another.');
+          }
         }
 
-        console.log("[Auth Flow] Creating new user object");
-        state.user = {
+        let authUid = null;
+        if (firebaseAuth && typeof firebaseAuth.createUserWithEmailAndPassword === 'function') {
+          try {
+            const cred = await firebaseAuth.createUserWithEmailAndPassword(emailLower, password);
+            authUid = cred.user?.uid || null;
+          } catch (err) {
+            if (err.code === 'auth/email-already-in-use') {
+              return alert('An account with this email already exists. Please login instead!');
+            }
+            if (err.code === 'auth/weak-password') {
+              return alert('Password must be at least 6 characters.');
+            }
+            if (err.code === 'auth/operation-not-allowed') {
+              console.warn('[Auth Flow] Firebase Email/Password provider disabled; using hybrid RTDB signup.');
+            } else {
+              throw err;
+            }
+          }
+        }
+
+        state.user = normalizeUserRoleFields({
           id: 'user_' + Date.now(),
+          authUid: authUid,
           name: username,
-          email: email.toLowerCase(),
+          email: emailLower,
           password: password,
           plan: 'pro',
           remember: remember,
           betaProUser: true,
-          joinDate: Date.now()
-        };
+          joinDate: Date.now(),
+          active: true
+        });
       }
     } catch (error) {
       console.warn('[Auth Flow] Firebase auth check failed:', error);
-      alert('System error during registration: ' + error.message);
+      alert('System error during authentication: ' + error.message);
       return;
     }
   } else {
     // Fallback for when Firebase is not available
-    console.log("[Auth Flow] Firebase not found, using fallback local auth");
-    const existingUser = state.allUsers.find(u => u.email.toLowerCase() === email.toLowerCase());
+    if (isAdminEmail) {
+      return alert('Firebase is required to sign in as an administrator.');
+    }
+    const existingUser = state.allUsers.find(u => (u.email || '').toLowerCase() === emailLower);
 
     if (state.authMode === 'login' && !existingUser) {
       return alert('No account found with this email. Please sign up first!');
@@ -5370,21 +5443,22 @@ window.handleAuthSubmit = async () => {
     if (state.authMode === 'signup') {
       if (!username) return alert('Please enter a username.');
       if (existingUser) return alert('An account with this email already exists. Please login instead!');
-      const isUsernameTaken = state.allUsers.some(u => u.name.toLowerCase() === username.toLowerCase());
+      const isUsernameTaken = state.allUsers.some(u => (u.name || '').toLowerCase() === username.toLowerCase());
       if (isUsernameTaken) return alert('This username is already taken. Please choose another.');
     }
 
-    const defaultName = email.split('@')[0];
-    state.user = existingUser || {
+    const defaultName = emailLower.split('@')[0];
+    state.user = normalizeUserRoleFields(existingUser || {
       id: 'user_' + Date.now(),
       name: username || (defaultName.charAt(0).toUpperCase() + defaultName.slice(1)),
-      email: email.toLowerCase(),
+      email: emailLower,
       password: password,
       plan: 'pro',
       remember: remember,
       betaProUser: true,
-      joinDate: Date.now()
-    };
+      joinDate: Date.now(),
+      active: true
+    });
   }
 
   // CRITICAL FIX: Ensure state.user actually exists before proceeding
@@ -5643,6 +5717,9 @@ window.logout = () => {
   // Clear real-time deactivation listener if active
   if (state.user && firebaseDB) {
     firebaseDB.ref('users/' + state.user.id).off('value');
+  }
+  if (firebaseAuth && firebaseAuth.currentUser) {
+    firebaseAuth.signOut().catch(() => {});
   }
 
   state.user = null;
@@ -6445,6 +6522,7 @@ window.changeUserPassword = (userId) => {
   if (newPassword === null || newPassword.trim() === '') return;
 
   user.password = newPassword.trim();
+  user.passwordUpdatedByAdmin = true;
 
   // Sync changed locally and globally
   saveAllUsersCache();
@@ -7035,7 +7113,10 @@ window.approveModRequest = async (reqId) => {
 
     try {
       if (firebaseDB) {
-        await firebaseDB.ref('users/' + req.targetUserId).update({ password: newPassword.trim() });
+        await firebaseDB.ref('users/' + req.targetUserId).update({
+          password: newPassword.trim(),
+          passwordUpdatedByAdmin: true
+        });
         await firebaseDB.ref('system/moderatorRequests/' + reqId).update({
           status: 'approved',
           reviewedBy: state.user.name || 'Admin',
@@ -9157,10 +9238,16 @@ window.handleSocialLogin = async function (provider) {
         }
       }
 
+      if (existingFbData.active === false && !isRootAdminEmail(user.email)) {
+        if (firebaseAuth) await firebaseAuth.signOut().catch(() => {});
+        return alert('Your account has been deactivated. Please contact info@irishfishinghub.com if you believe this is a mistake.');
+      }
+
       // Map Firebase user to our internal profile system while preserving role/badges
       const userData = normalizeUserRoleFields({
         ...existingFbData,
         id: user.uid,
+        authUid: user.uid,
         name: existingFbData.name || user.displayName || user.email.split('@')[0],
         email: user.email.toLowerCase(),
         photoURL: user.photoURL,

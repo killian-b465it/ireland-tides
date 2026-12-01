@@ -2,31 +2,36 @@
   "rules": {
     "locations": {
       ".read": true,
-      ".write": true
+      ".write": "auth != null"
     },
     "users": {
-      ".read": true,
-      ".write": true
+      ".indexOn": ["email", "name", "authUid"],
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null"
+      }
     },
     "catches": {
       ".read": true,
-      ".write": true
+      ".write": "auth != null"
     },
     "system": {
-      ".read": true,
-      ".write": true
+      ".read": "auth != null",
+      ".write": "auth != null"
     },
     "sponsors": {
       ".read": true,
-      ".write": true
+      ".write": "auth != null"
     },
     "support_messages": {
-      ".read": true,
-      ".write": true
+      ".read": "auth != null",
+      "$msgId": {
+        ".write": "auth != null || (!data.exists() && newData.child('from').val() === 'visitor')"
+      }
     },
     "reportedComments": {
-      ".read": true,
-      ".write": true
+      ".read": "auth != null",
+      ".write": "auth != null"
     },
     "analytics": {
       "daily_hits": {
@@ -36,23 +41,23 @@
     },
     "blogPosts": {
       ".read": true,
-      ".write": true
+      ".write": "auth != null"
     },
     "clubs": {
       ".read": true,
-      ".write": true
+      ".write": "auth != null"
     },
     "teamMembers": {
       ".read": true,
-      ".write": true
+      ".write": "auth != null"
     },
     "marketplace": {
       ".read": true,
-      ".write": true
+      ".write": "auth != null"
     },
     "chats": {
-      ".read": true,
-      ".write": true
+      ".read": "auth != null",
+      ".write": "auth != null"
     }
   }
 }
