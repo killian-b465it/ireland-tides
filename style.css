@@ -7386,3 +7386,219 @@ input:checked+.toggle-slider:before {
 .menu-footer-links a:hover {
     color: var(--accent-primary);
 }
+
+
+/* ============================================
+   Moderator Role, Role Badges & Ticket Metadata
+   ============================================ */
+.mod-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    background: linear-gradient(135deg, rgba(168, 85, 247, 0.22), rgba(0, 212, 255, 0.12));
+    color: #c084fc;
+    border: 1px solid rgba(168, 85, 247, 0.45);
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-left: 6px;
+    vertical-align: middle;
+}
+
+.role-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+}
+
+.role-badge.role-admin {
+    background: rgba(255, 77, 77, 0.16);
+    color: #ff6b6b;
+    border: 1px solid rgba(255, 77, 77, 0.35);
+}
+
+.role-badge.role-moderator {
+    background: rgba(168, 85, 247, 0.18);
+    color: #c084fc;
+    border: 1px solid rgba(168, 85, 247, 0.4);
+}
+
+.role-badge.role-member {
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-muted);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.ticket-meta-bar {
+    background: rgba(0, 212, 255, 0.08);
+    border: 1px solid rgba(0, 212, 255, 0.22);
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 0.85rem;
+}
+
+.ticket-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-secondary);
+}
+
+.ticket-meta-row strong {
+    color: var(--text-main);
+}
+
+.ticket-source-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 0.7rem;
+    font-weight: 600;
+}
+
+.ticket-source-badge.contact {
+    background: rgba(0, 212, 255, 0.15);
+    color: var(--accent-primary);
+    border: 1px solid rgba(0, 212, 255, 0.3);
+}
+
+.ticket-source-badge.inapp {
+    background: rgba(16, 185, 129, 0.15);
+    color: #34d399;
+    border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.ticket-source-badge.resolved {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-muted);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.mod-request-card {
+    background: rgba(0, 0, 0, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    padding: 14px;
+    margin-bottom: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.mod-request-card.pending {
+    border-left: 3px solid var(--accent-warning);
+}
+
+.mod-request-card.approved {
+    border-left: 3px solid var(--accent-success);
+}
+
+.mod-request-card.denied {
+    border-left: 3px solid var(--accent-danger);
+}
+
+/* ============================================
+   Audit Log, Strikes, Ticket Assignment & Club Pre-Screening
+   ============================================ */
+.audit-log-list {
+    max-height: 360px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.audit-log-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 10px 12px;
+    background: rgba(0, 0, 0, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-left: 3px solid var(--accent-primary);
+    border-radius: 8px;
+    font-size: 0.84rem;
+}
+
+.audit-log-item.role-moderator {
+    border-left-color: #c084fc;
+}
+
+.audit-log-item.role-admin {
+    border-left-color: #ff6b6b;
+}
+
+.strike-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    background: rgba(255, 171, 0, 0.16);
+    color: #ffab00;
+    border: 1px solid rgba(255, 171, 0, 0.4);
+    white-space: nowrap;
+}
+
+.strike-badge.maxed {
+    background: rgba(255, 77, 77, 0.18);
+    color: #ff6b6b;
+    border-color: rgba(255, 77, 77, 0.45);
+}
+
+.ticket-assign-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+}
+
+.thread-message.internal-note {
+    background: rgba(255, 171, 0, 0.12);
+    border: 1px dashed rgba(255, 171, 0, 0.45);
+    color: #ffe29a;
+    align-self: stretch;
+    max-width: 100%;
+    border-radius: 10px;
+}
+
+.mod-rec-banner {
+    margin: 8px 0;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 0.84rem;
+    border: 1px solid rgba(168, 85, 247, 0.35);
+    background: rgba(168, 85, 247, 0.12);
+    color: #e9d5ff;
+}
+
+.mod-rec-banner.deny {
+    border-color: rgba(255, 77, 77, 0.4);
+    background: rgba(255, 77, 77, 0.12);
+    color: #fecaca;
+}

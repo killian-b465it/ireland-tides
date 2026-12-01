@@ -357,6 +357,10 @@ let state = {
   authMode: 'login', // 'login' or 'signup'
   allUsers: JSON.parse(localStorage.getItem('fishing_all_users') || '[]'),
   supportMessages: JSON.parse(localStorage.getItem('fishing_support_messages') || '[]'),
+  moderatorRequests: [],
+  modRequestFilter: 'pending',
+  auditLogs: [],
+  ticketMeta: {},
   currentReplyUserId: null,
   visibleCatchesCount: 10, // Limit of catches displayed in community feed
   feedSearchQuery: '', // Filter search query for the community feed
@@ -668,7 +672,7 @@ function loadMessagesFromFirebase() {
 
       // Also refresh active reply thread if open
       if (document.getElementById('admin-reply-modal').classList.contains('active') && state.currentReplyUserId) {
-        const thread = state.supportMessages.filter(m => m.userId === state.currentReplyUserId);
+        const thread = state.supportMessages.filter(m => getTicketThreadId(m) === state.currentReplyUserId);
         renderAdminReplyThread(thread);
       }
     }
@@ -724,8 +728,8 @@ window.showPage = (pageId, skipHistory = false) => {
     }
   }
 
-  // Admin page requires admin access
-  if (pageId === 'admin' && !isAdmin()) {
+  // Staff page requires admin or moderator access
+  if (pageId === 'admin' && !isStaff()) {
     return showPage('home');
   }
 
@@ -745,10 +749,13 @@ window.showPage = (pageId, skipHistory = false) => {
   const activePage = document.getElementById(`page-${pageId}`);
   activePage.style.display = 'block';
 
-  // Refresh admin sponsor and team tables on tab switch
-  if (pageId === 'admin' && isAdmin()) {
-    if (window.loadAdminSponsors) window.loadAdminSponsors();
-    if (window.loadAdminTeamMembers) window.loadAdminTeamMembers();
+  // Refresh admin sponsor and team tables on tab switch (admin only)
+  if (pageId === 'admin' && isStaff()) {
+    applyDashboardRoleUI();
+    if (isAdmin()) {
+      if (window.loadAdminSponsors) window.loadAdminSponsors();
+      if (window.loadAdminTeamMembers) window.loadAdminTeamMembers();
+    }
   }
 
   // Guide page specific initialization could go here in the future
@@ -795,13 +802,49 @@ window.showPage = (pageId, skipHistory = false) => {
   }
   if (pageId === 'admin') {
     loadAdminDashboard();
-    setTimeout(() => initAdminMap(), 100);
+    if (isAdmin()) {
+      setTimeout(() => initAdminMap(), 100);
+    }
   }
 };
 
-// Check if current user is admin
-function isAdmin() {
-  return state.user && CONFIG.ADMIN_EMAILS.map(e => e.toLowerCase()).includes(state.user.email?.toLowerCase());
+// Role & Permission Helpers
+function isRootAdminEmail(email) {
+  if (!email) return false;
+  return CONFIG.ADMIN_EMAILS.map(e => e.toLowerCase()).includes(String(email).toLowerCase());
+}
+
+function getUserRole(user = state.user) {
+  if (!user) return 'guest';
+  if (isRootAdminEmail(user.email)) return 'admin';
+  if (user.role === 'admin' || user.isAdmin === true) return 'admin';
+  if (user.role === 'moderator' || user.isModerator === true) return 'moderator';
+  return 'member';
+}
+
+function normalizeUserRoleFields(user) {
+  if (!user) return user;
+  const role = getUserRole(user);
+  user.role = role;
+  user.isAdmin = role === 'admin';
+  user.isModerator = role === 'moderator';
+  return user;
+}
+
+// Check if current user (or provided user) is admin
+function isAdmin(user = state.user) {
+  return getUserRole(user) === 'admin';
+}
+
+// Check if current user (or provided user) is moderator
+function isModerator(user = state.user) {
+  return getUserRole(user) === 'moderator';
+}
+
+// Check if current user (or provided user) is staff (admin or moderator)
+function isStaff(user = state.user) {
+  const role = getUserRole(user);
+  return role === 'admin' || role === 'moderator';
 }
 
 // Refresh community gating overlay based on current user state
@@ -855,19 +898,30 @@ function verifySubscriptionStatus() {
 }
 
 /**
- * Helper to persist user data to appropriate storage
+ * Save user session locally without pushing to Firebase
  */
-function persistUserData() {
+function saveLocalUserSession() {
   if (!state.user) return;
+  normalizeUserRoleFields(state.user);
 
   if (state.user.remember || localStorage.getItem('fishing_user')) {
     localStorage.setItem('fishing_user', JSON.stringify(state.user));
   } else {
     sessionStorage.setItem('fishing_user', JSON.stringify(state.user));
   }
+}
 
-  // Sync to Firebase for cross-device visibility
-  syncUserToFirebase(state.user);
+/**
+ * Helper to persist user data to appropriate storage
+ */
+function persistUserData(syncToCloud = true) {
+  if (!state.user) return;
+  saveLocalUserSession();
+
+  if (syncToCloud) {
+    // Sync to Firebase for cross-device visibility
+    syncUserToFirebase(state.user);
+  }
 }
 
 // ============================================
@@ -878,12 +932,15 @@ function syncUserToFirebase(user) {
 
   try {
     const userRef = firebaseDB.ref('users/' + user.id);
-    // Use updates to preserve fields not present in the local user object (like password if missing)
-    // Actually, state.allUsers should have password. We use set for full consistency or update for safety.
-    userRef.set({
-      ...user,
-      lastActive: Date.now()
-    }).catch(err => console.error('Firebase sync failed:', err));
+    const cleanPayload = {};
+    Object.keys(user).forEach((key) => {
+      if (user[key] !== undefined) {
+        cleanPayload[key] = user[key];
+      }
+    });
+    cleanPayload.lastActive = Date.now();
+    // Use update() so server/admin-updated fields (e.g. role, badges, active) are preserved
+    userRef.update(cleanPayload).catch(err => console.error('Firebase sync failed:', err));
   } catch (e) {
     console.warn('Firebase sync failed:', e.message);
   }
@@ -900,7 +957,11 @@ function loadUsersFromFirebase(callback) {
     usersRef.once('value', (snapshot) => {
       const users = [];
       snapshot.forEach((childSnapshot) => {
-        users.push(childSnapshot.val());
+        const val = childSnapshot.val();
+        if (val) {
+          if (!val.id) val.id = childSnapshot.key;
+          users.push(val);
+        }
       });
       callback(users);
     }, (error) => {
@@ -928,23 +989,23 @@ document.addEventListener('DOMContentLoaded', () => {
   setTimeout(() => fetchAllLiveStationData(), 500);
   startAutoUpdate();
 
-  // All accounts are permanently pro — upgrade any free users and clear any expired flags
+  // All accounts are permanently pro — upgrade any free users and clear any expired flags locally first
   if (state.user) {
     if (state.user.plan !== 'pro') {
       state.user.plan = 'pro';
     }
     state.user.subscriptionExpired = false;
     state.user.proExpirationDate = null;
-    persistUserData();
+    saveLocalUserSession();
   }
 
-  // Fetch latest user data from Firebase to keep devices in sync
+  // Fetch latest user data from Firebase FIRST before syncing back so remote role/status changes aren't overwritten
   if (state.user && firebaseDB) {
     firebaseDB.ref('users/' + state.user.id).once('value', (snapshot) => {
       const fbUser = snapshot.val();
       if (fbUser) {
-        state.user = { ...state.user, ...fbUser };
-        persistUserData();
+        state.user = normalizeUserRoleFields({ ...state.user, ...fbUser, id: state.user.id });
+        saveLocalUserSession();
         updateAuthUI();
       }
       syncUserToFirebase(state.user);
@@ -3169,7 +3230,9 @@ window.submitCatch = async () => {
       date: new Date().toLocaleDateString('en-GB'),
       author: state.user.name,
       authorId: state.user.id,
-      authorIsAdmin: state.user.isAdmin === true,
+      authorIsAdmin: isAdmin(),
+      authorIsModerator: isModerator(),
+      authorRole: getUserRole(state.user),
       photos: photosDataArray,
       photo: photosDataArray && photosDataArray.length > 0 ? photosDataArray[0] : null,
       loadout: selectedLoadout,
@@ -3514,7 +3577,8 @@ function renderCatchFeed() {
     // Use c.id as timestamp since that's how submitCatch creates it
     const timeAgo = getTimeAgo(c.id);
     const isLiked = c.likedBy && state.user && c.likedBy.includes(state.user.id);
-    const isAdmin = state.user && state.user.isAdmin;
+    const currentIsAdmin = isAdmin();
+    const currentIsStaff = isStaff();
 
     // Use correct field names from submitCatch: author, authorId, photo, details
     // [SECURITY] Sanitize all user-generated strings to prevent XSS
@@ -3538,12 +3602,18 @@ function renderCatchFeed() {
     const nameStyle = `style="cursor: pointer; font-weight: bold; color: var(--text-main);"`;
 
     let authorBadges = [];
+    let authorLiveRole = null;
     if (state.allUsers && displayUserId) {
       const u = state.allUsers.find(u => u.id === displayUserId);
-      if (u && u.badges) {
-        authorBadges = Array.isArray(u.badges) ? u.badges : (typeof u.badges === 'string' ? [u.badges] : Object.values(u.badges));
+      if (u) {
+        authorLiveRole = getUserRole(u);
+        if (u.badges) {
+          authorBadges = Array.isArray(u.badges) ? u.badges : (typeof u.badges === 'string' ? [u.badges] : Object.values(u.badges));
+        }
       }
     }
+    const authorIsAdminFlag = authorLiveRole ? authorLiveRole === 'admin' : Boolean(c.authorIsAdmin || c.authorRole === 'admin');
+    const authorIsModFlag = authorLiveRole ? authorLiveRole === 'moderator' : Boolean(!authorIsAdminFlag && (c.authorIsModerator || c.authorRole === 'moderator'));
 
     const rawText = c.details || c.notes || '';
     const isLongText = rawText.length > 250 || (rawText.match(/\n/g) || []).length >= 3;
@@ -3564,17 +3634,18 @@ function renderCatchFeed() {
           ${authorBadges.includes('Fish of the Month') ? '<span class="admin-badge" style="background: linear-gradient(135deg, #FFD700, #FDB931); color: #000; font-weight: bold; box-shadow: 0 0 10px rgba(255, 215, 0, 0.5);">🏆 Fish of the Month</span>' : ''}
           ${authorBadges.includes('Ambassador') ? '<span class="admin-badge" style="background: linear-gradient(135deg, #10b981, #059669); color: #fff; font-weight: bold; box-shadow: 0 0 10px rgba(16, 185, 129, 0.4);">🌟 Ambassador</span>' : ''}
           ${authorBadges.includes('Pro Angler') ? '<span class="admin-badge" style="background: linear-gradient(135deg, #00d4ff, #005bb5); color: #fff;">🎣 Pro Angler</span>' : ''}
-          ${c.authorIsAdmin ? '<span class="admin-badge">🛡️ Admin</span>' : ''}
+          ${authorIsAdminFlag ? '<span class="admin-badge">🛡️ Admin</span>' : ''}
+          ${authorIsModFlag ? '<span class="mod-badge">🛡️ Mod</span>' : ''}
           ${c.isPinned ? '<span class="pinned-badge">📌 Pinned</span>' : ''}
         </div>
         <div class="header-right">
           <span class="feed-time catch-date">${c.date || timeAgo}</span>
-          ${isAdmin ? `
+          ${currentIsAdmin ? `
             <button class="pin-post-btn" onclick="togglePinCatch(${c.id})" title="${c.isPinned ? 'Unpin Post' : 'Pin Post'}">
               ${c.isPinned ? '📍' : '📌'}
             </button>
           ` : ''}
-          ${isAdmin || (state.user && state.user.id === displayUserId) ? `
+          ${currentIsStaff || (state.user && state.user.id === displayUserId) ? `
             <button class="delete-post-btn" onclick="deleteCatch(${c.id})" title="Delete Post">🗑️</button>
           ` : ''}
         </div>
@@ -3615,7 +3686,7 @@ function renderCatchFeed() {
                 ${state.user && state.user.id !== comment.authorId ? `
                   <button class="comment-report-btn" onclick="reportComment(${c.id}, ${commentIndex}, \`${sanitizeHTML(comment.text || '').replace(/`/g, '\\`')}\`, \`${sanitizeHTML(comment.author || 'User').replace(/`/g, '\\`')}\`, '${comment.authorId || ''}')" title="Report Comment">⚠️</button>
                 ` : ''}
-                ${isAdmin ? `
+                ${currentIsStaff ? `
                   <button class="comment-delete-btn" onclick="deleteComment(${c.id}, ${commentIndex})" title="Delete Comment">🗑️</button>
                 ` : ''}
               </div>
@@ -3693,7 +3764,7 @@ window.togglePostText = (id) => {
 };
 
 window.togglePinCatch = (catchId) => {
-  if (!state.user || !state.user.isAdmin) {
+  if (!isAdmin()) {
     return alert('Only admins can pin posts.');
   }
 
@@ -3717,6 +3788,8 @@ window.togglePinCatch = (catchId) => {
   // Update localStorage backup
   localStorage.setItem('fishing_catches', JSON.stringify(state.catches));
 
+  logModerationAction(newPinnedState ? 'Post Pinned' : 'Post Unpinned', `${newPinnedState ? 'Pinned' : 'Unpinned'} post #${catchId}`, String(catchId));
+
   // Re-render feed
   renderCatchFeed();
 };
@@ -3731,7 +3804,7 @@ window.deleteCatch = (catchId) => {
   if (!targetCatch) return;
 
   const authorId = targetCatch.authorId || targetCatch.userId;
-  if (!state.user.isAdmin && state.user.id !== authorId) {
+  if (!isStaff() && state.user.id !== authorId) {
     return alert('You can only delete your own posts.');
   }
 
@@ -3752,6 +3825,10 @@ window.deleteCatch = (catchId) => {
   // Update localStorage backup
   localStorage.setItem('fishing_catches', JSON.stringify(state.catches));
 
+  if (isStaff() && state.user.id !== authorId) {
+    logModerationAction('Post Deleted', `Deleted catch post #${catchId} by ${targetCatch.author || 'Unknown'}`, targetCatch.author || '');
+  }
+
   // Re-render feed
   renderCatchFeed();
 };
@@ -3767,9 +3844,18 @@ window.viewUserProfile = (userId) => {
     const modal = document.getElementById('public-profile-modal');
     const avatarEl = document.getElementById('public-profile-avatar');
 
+    const viewedRole = getUserRole(user);
     document.getElementById('public-profile-name').textContent = user.name;
-    document.getElementById('public-profile-badge').textContent = (user.plan === 'pro') ? 'Pro Angler' : 'Member';
-    document.getElementById('public-profile-badge').style.background = (user.plan === 'pro') ? 'var(--accent-primary)' : 'var(--glass)';
+    if (viewedRole === 'admin') {
+      document.getElementById('public-profile-badge').textContent = '🛡️ Admin';
+      document.getElementById('public-profile-badge').style.background = 'rgba(255, 77, 77, 0.25)';
+    } else if (viewedRole === 'moderator') {
+      document.getElementById('public-profile-badge').textContent = '🛡️ Moderator';
+      document.getElementById('public-profile-badge').style.background = 'rgba(168, 85, 247, 0.25)';
+    } else {
+      document.getElementById('public-profile-badge').textContent = (user.plan === 'pro') ? 'Pro Angler' : 'Member';
+      document.getElementById('public-profile-badge').style.background = (user.plan === 'pro') ? 'var(--accent-primary)' : 'var(--glass)';
+    }
 
     // Bio
     const bioEl = document.getElementById('public-profile-bio');
@@ -4671,10 +4757,10 @@ window.postComment = (id) => {
 // Comment Moderation Functions
 // ============================================
 
-// Delete Comment (Admin Only)
+// Delete Comment (Admin or Moderator)
 window.deleteComment = (catchId, commentIndex) => {
-  if (!state.user || !state.user.isAdmin) {
-    return alert('Only admins can delete comments.');
+  if (!isStaff()) {
+    return alert('Only admins and moderators can delete comments.');
   }
 
   if (!confirm('Delete this comment? This cannot be undone.')) {
@@ -4691,6 +4777,8 @@ window.deleteComment = (catchId, commentIndex) => {
 
     // Update local storage
     localStorage.setItem('fishing_catches', JSON.stringify(state.catches));
+
+    logModerationAction('Comment Deleted', `Deleted comment on post #${catchId}`, String(catchId));
 
     // Re-render feed
     renderCatchFeed();
@@ -4959,6 +5047,7 @@ function renderReportedComments(filter = 'pending') {
 }
 
 window.removeReportedPost = (reportId, catchId) => {
+  if (!isStaff()) return alert('Only staff can moderate reported posts.');
   if (!confirm('Remove this post and mark report as resolved?')) return;
 
   // Delete the post globally
@@ -4984,10 +5073,12 @@ window.removeReportedPost = (reportId, catchId) => {
       });
     }
   }
+  logModerationAction('Reported Post Removed', `Removed reported post #${catchId} (Report ${reportId})`, String(catchId));
   renderReportedComments(state.reportFilter || 'pending');
 };
 
 window.removeReportedComment = (reportId, catchId, commentIndex) => {
+  if (!isStaff()) return alert('Only staff can moderate reported comments.');
   if (!confirm('Remove this comment and mark report as resolved?')) return;
 
   // Delete the comment
@@ -5018,10 +5109,12 @@ window.removeReportedComment = (reportId, catchId, commentIndex) => {
     }
   }
 
+  logModerationAction('Reported Comment Removed', `Removed reported comment on post #${catchId} (Report ${reportId})`, String(catchId));
   renderReportedComments(state.reportFilter || 'pending');
 };
 
 window.dismissReport = (reportId) => {
+  if (!isStaff()) return alert('Only staff can dismiss reports.');
   if (!confirm('Dismiss this report? The comment will remain.')) return;
 
   const report = state.reportedComments.find(r => r.id === reportId);
@@ -5043,6 +5136,7 @@ window.dismissReport = (reportId) => {
     }
   }
 
+  logModerationAction('Report Dismissed', `Dismissed report ${reportId}`, reportId);
   renderReportedComments(state.reportFilter || 'pending');
 };
 
@@ -5156,7 +5250,9 @@ window.handleAuthSubmit = async () => {
       remember: remember,
       betaProUser: true,
       joinDate: Date.now(),
-      isAdmin: true
+      role: 'admin',
+      isAdmin: true,
+      isModerator: false
     };
 
     state.user.remember = remember;
@@ -5199,13 +5295,13 @@ window.handleAuthSubmit = async () => {
           return alert('Your account has been deactivated. Please contact info@irishfishinghub.com if you believe this is a mistake.');
         }
 
-        state.user = {
+        state.user = normalizeUserRoleFields({
           ...userData,
           id: userId,
           remember: remember,
           plan: userData.plan || 'pro',
           betaProUser: userData.betaProUser !== undefined ? userData.betaProUser : true
-        };
+        });
 
       } else {
         // SIGNUP
@@ -5327,10 +5423,19 @@ function updateAuthUI() {
       // During beta: Manage link shows free notice instead of Stripe
       label.innerHTML += ` <a href="#" onclick="alert('Pro features are FREE during beta! No subscription to manage yet.')" style="font-size:0.65rem; color:var(--text-muted); margin-left:5px; text-decoration:none">Manage</a>`;
     }
-    // Show admin nav if admin
+    // Show admin/moderator badge & staff nav if staff
     if (isAdmin()) {
       label.innerHTML += ' <span style="font-size:0.65rem; color:#ff4d4d">[ADMIN]</span>';
-      if (adminNav) adminNav.style.display = 'block';
+      if (adminNav) {
+        adminNav.textContent = '🛡️ Admin';
+        adminNav.style.display = 'block';
+      }
+    } else if (isModerator()) {
+      label.innerHTML += ' <span style="font-size:0.65rem; color:#c084fc">[MOD]</span>';
+      if (adminNav) {
+        adminNav.textContent = '🛡️ Mod';
+        adminNav.style.display = 'block';
+      }
     } else {
       if (adminNav) adminNav.style.display = 'none';
     }
@@ -5351,10 +5456,13 @@ function updateAuthUI() {
     navAvatar.style.backgroundImage = 'none';
   }
 
-  // Update mobile admin nav link
+  // Update mobile staff nav link
   const mobileAdminNav = document.getElementById('mobile-nav-admin');
-  if (state.user && isAdmin()) {
-    if (mobileAdminNav) mobileAdminNav.style.display = 'block';
+  if (state.user && isStaff()) {
+    if (mobileAdminNav) {
+      mobileAdminNav.textContent = isAdmin() ? '🛡️ Admin Dashboard' : '🛡️ Mod Dashboard';
+      mobileAdminNav.style.display = 'block';
+    }
   } else {
     if (mobileAdminNav) mobileAdminNav.style.display = 'none';
   }
@@ -5861,31 +5969,70 @@ function renderCountyShops(c, shops) {
 }
 
 // ============================================
-// Admin Dashboard Logic
+// Admin & Moderator Dashboard Logic
 // ============================================
 
-function loadAdminDashboard() {
-  if (!isAdmin()) return;
+function applyDashboardRoleUI() {
+  const admin = isAdmin();
+  const titleEl = document.getElementById('admin-dashboard-title');
+  const subtitleEl = document.getElementById('admin-dashboard-subtitle');
+  if (titleEl) {
+    titleEl.textContent = admin ? '🛡️ Admin Dashboard' : '🛡️ Moderator Dashboard';
+  }
+  if (subtitleEl) {
+    subtitleEl.textContent = admin
+      ? 'Manage users, roles, requests, insights, and support tickets'
+      : 'Manage support tickets, reported content, account status, and admin requests';
+  }
 
+  document.querySelectorAll('#page-admin .admin-only-card').forEach(card => {
+    if (!admin) {
+      card.style.display = 'none';
+    } else if (card.id !== 'admin-email-center') {
+      card.style.display = '';
+    }
+  });
+
+  const broadcastBtn = document.getElementById('admin-global-broadcast-btn');
+  if (broadcastBtn) broadcastBtn.style.display = admin ? '' : 'none';
+
+  const pwdHeader = document.getElementById('users-password-col-header');
+  if (pwdHeader) pwdHeader.style.display = admin ? '' : 'none';
+}
+
+function loadAdminDashboard() {
+  if (!isStaff()) return;
+
+  applyDashboardRoleUI();
   loadStationInsights();
 
-  // Load users from Firebase for the admin table
+  // Load users from Firebase for the staff table
   loadUsersFromFirebase((users) => {
     state.allUsers = users;
-    // Auto-cleanup old deactivated users
-    cleanupDeactivatedUsers();
+    localStorage.setItem('fishing_all_users', JSON.stringify(users));
+    if (isAdmin()) {
+      // Auto-cleanup old deactivated users (admin only)
+      cleanupDeactivatedUsers();
+    }
     loadUsersTable();
   });
 
+  loadModeratorRequests();
+  loadTicketMetaFromFirebase();
   loadAdminMessages();
   loadReportedComments();
+  if (isAdmin()) {
+    loadAuditLog();
+  }
 
-  // Set default date to today for visibility
-  const today = new Date().toISOString().split('T')[0];
-  const dateInput = document.getElementById('admin-hits-date');
-  if (dateInput) {
-    dateInput.value = today;
-    loadDailyHits(today);
+  // Set default date to today for visibility (admin only)
+  if (isAdmin()) {
+    const today = new Date().toISOString().split('T')[0];
+    const dateInput = document.getElementById('admin-hits-date');
+    if (dateInput) {
+      dateInput.value = today;
+      loadDailyHits(today);
+    }
   }
 }
 
@@ -5935,6 +6082,12 @@ function loadStationInsights() {
 }
 
 function loadUsersTable() {
+  if (!isStaff()) return;
+
+  const callerIsAdmin = isAdmin();
+  const pwdHeader = document.getElementById('users-password-col-header');
+  if (pwdHeader) pwdHeader.style.display = callerIsAdmin ? '' : 'none';
+
   const searchTerm = (document.getElementById('admin-user-search')?.value || '').toLowerCase();
 
   // Create a copy of users and sort by joinDate descending (newest first)
@@ -5955,8 +6108,9 @@ function loadUsersTable() {
   const tbody = document.getElementById('users-table-body');
   if (!tbody) return;
 
+  const colCount = callerIsAdmin ? 8 : 7;
   if (filteredUsers.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color: var(--text-muted); padding: 20px;">${searchTerm ? 'No matches found' : 'No users registered yet'}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${colCount}" style="text-align:center; color: var(--text-muted); padding: 20px;">${searchTerm ? 'No matches found' : 'No users registered yet'}</td></tr>`;
     return;
   }
 
@@ -5964,97 +6118,196 @@ function loadUsersTable() {
     const joinDate = u.joinDate ? new Date(u.joinDate).toLocaleDateString('en-GB') : 'N/A';
     const isActive = u.active !== false;
     const plan = u.plan || 'free';
-    const pwd = u.password || '******';
+    const userRole = getUserRole(u);
+    const targetIsAdmin = userRole === 'admin';
+    const targetIsRootAdmin = isRootAdminEmail(u.email);
+    const isSelf = state.user && state.user.id === u.id;
+    const safeNameAttr = (u.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+    const roleBadgeHtml = userRole === 'admin'
+      ? '<span class="role-badge role-admin">👑 Admin</span>'
+      : userRole === 'moderator'
+        ? '<span class="role-badge role-moderator">🛡️ Moderator</span>'
+        : '<span class="role-badge role-member">Member</span>';
+
     const userBadges = u.badges ? (Array.isArray(u.badges) ? u.badges : (typeof u.badges === 'string' ? [u.badges] : Object.values(u.badges))) : [];
     const hasFishBadge = userBadges.includes('Fish of the Month');
     const hasAmbassadorBadge = userBadges.includes('Ambassador');
+    const userStrikes = getUserStrikes(u);
+    const strikeCount = userStrikes.length;
+    const strikeBadgeHtml = strikeCount > 0
+      ? `<span class="strike-badge ${strikeCount >= 3 ? 'maxed' : ''}" title="${strikeCount} active strike(s)">⚠️ ${strikeCount}/3</span>`
+      : '';
 
-    return `
-      <tr>
-        <td>${sanitizeHTML(u.name || 'Unknown')}</td>
-        <td style="font-size: 0.8rem;">${sanitizeHTML(u.email)}</td>
-        <td><code style="font-size: 0.8rem;">${sanitizeHTML(pwd)}</code></td>
-        <td><span class="badge ${plan === 'pro' ? 'pro' : ''}">${plan.toUpperCase()}</span></td>
-        <td>${joinDate}</td>
-        <td><span class="badge ${isActive ? 'active' : 'inactive'}">${isActive ? 'Active' : 'Inactive'}</span></td>
-        <td class="admin-actions-cell">
-          <div class="util-dropdown" id="dropdown-${u.id}">
-            <button class="util-dropbtn" onclick="toggleAdminDropdown('${u.id}')">
-              ⚙️ Utilities ▾
-            </button>
-            <div class="util-dropdown-content">
-              ${hasFishBadge ?
-        `<button style="color: #ff4d4d; font-weight: bold;" onclick="removeBadgeFromList('${u.id}', '${(u.name || '').replace(/'/g, "\\'")}')">❌ Remove Fish of Month</button>` :
-        `<button style="color: #FFD700; font-weight: bold;" onclick="awardBadgeFromList('${u.id}', '${(u.name || '').replace(/'/g, "\\'")}')">🏆 Award Fish of Month</button>`
-      }
-              ${hasAmbassadorBadge ?
-        `<button style="color: #ff4d4d; font-weight: bold;" onclick="removeAmbassadorBadge('${u.id}', '${(u.name || '').replace(/'/g, "\\'")}')">❌ Remove Ambassador</button>` :
-        `<button style="color: #10b981; font-weight: bold;" onclick="awardAmbassadorBadge('${u.id}', '${(u.name || '').replace(/'/g, "\\'")}')">🌟 Award Ambassador</button>`
-      }
-              <button onclick="adminOpenSupportTicket('${u.id}', '${(u.name || '').replace(/'/g, "\\'")}')">💬 Open Support Ticket</button>
-              <button onclick="openEmailCenter('${u.email}')">📧 Email Member</button>
-              <button onclick="openUsernameEditor('${u.id}', '${(u.name || '').replace(/'/g, "\\'")}', '${u.email}')">✏️ Edit Username</button>
-              <button onclick="changeUserPassword('${u.id}')">🔑 Change Password</button>
-              <button onclick="toggleUserStatus('${u.id}')">${isActive ? '🔴 Deactivate' : '🟢 Activate'}</button>
-              <button onclick="toggleAdminStatus('${u.id}')" style="color: ${u.isAdmin ? 'var(--accent-warning)' : 'var(--accent-primary)'}">${u.isAdmin ? '👑 Remove Admin' : '👑 Make Admin'}</button>
-              ${plan !== 'pro' ? `<button onclick="giftProSubscription('${u.id}')">🎁 Gift 1mo Pro</button>` : ''}
-              <button class="danger-action" onclick="deleteUserAccount('${u.id}')">🗑️ Delete Account</button>
+    let actionsHtml = '';
+    if (callerIsAdmin) {
+      const pwd = u.password || '******';
+      actionsHtml = `
+        ${hasFishBadge ?
+          `<button style="color: #ff4d4d; font-weight: bold;" onclick="removeBadgeFromList('${u.id}', '${safeNameAttr}')">❌ Remove Fish of Month</button>` :
+          `<button style="color: #FFD700; font-weight: bold;" onclick="awardBadgeFromList('${u.id}', '${safeNameAttr}')">🏆 Award Fish of Month</button>`
+        }
+        ${hasAmbassadorBadge ?
+          `<button style="color: #ff4d4d; font-weight: bold;" onclick="removeAmbassadorBadge('${u.id}', '${safeNameAttr}')">❌ Remove Ambassador</button>` :
+          `<button style="color: #10b981; font-weight: bold;" onclick="awardAmbassadorBadge('${u.id}', '${safeNameAttr}')">🌟 Award Ambassador</button>`
+        }
+        <button onclick="adminOpenSupportTicket('${u.id}', '${safeNameAttr}')">💬 Open Support Ticket</button>
+        <button onclick="openEmailCenter('${u.email}')">📧 Email Member</button>
+        <button onclick="openUsernameEditor('${u.id}', '${safeNameAttr}', '${u.email}')">✏️ Edit Username</button>
+        <button onclick="changeUserPassword('${u.id}')">🔑 Change Password</button>
+        ${!targetIsRootAdmin && !isSelf ? `<button onclick="openStrikeModal('${u.id}')" style="color: #ffab00;">⚠️ Issue Strike (${strikeCount}/3)</button>` : ''}
+        ${strikeCount > 0 ? `<button onclick="clearUserStrikes('${u.id}')" style="color: #34d399;">🧹 Clear Strikes</button>` : ''}
+        ${!targetIsRootAdmin ? `<button onclick="toggleUserStatus('${u.id}')">${isActive ? '🔴 Deactivate' : '🟢 Activate'}</button>` : ''}
+        ${!targetIsRootAdmin ? `
+          ${userRole !== 'admin' ? `<button onclick="setUserRole('${u.id}', 'admin')" style="color: #ff6b6b;">👑 Make Admin</button>` : ''}
+          ${userRole !== 'moderator' ? `<button onclick="setUserRole('${u.id}', 'moderator')" style="color: #c084fc;">🛡️ Make Moderator</button>` : ''}
+          ${userRole !== 'member' ? `<button onclick="setUserRole('${u.id}', 'member')" style="color: var(--accent-warning);">👤 Set as Member</button>` : ''}
+        ` : ''}
+        ${plan !== 'pro' ? `<button onclick="giftProSubscription('${u.id}')">🎁 Gift 1mo Pro</button>` : ''}
+        ${!targetIsRootAdmin && !isSelf ? `<button class="danger-action" onclick="deleteUserAccount('${u.id}')">🗑️ Delete Account</button>` : ''}
+      `;
+
+      return `
+        <tr>
+          <td>${sanitizeHTML(u.name || 'Unknown')} ${strikeBadgeHtml}</td>
+          <td style="font-size: 0.8rem;">${sanitizeHTML(u.email)}</td>
+          <td><code style="font-size: 0.8rem;">${sanitizeHTML(pwd)}</code></td>
+          <td>${roleBadgeHtml}</td>
+          <td><span class="badge ${plan === 'pro' ? 'pro' : ''}">${plan.toUpperCase()}</span></td>
+          <td>${joinDate}</td>
+          <td><span class="badge ${isActive ? 'active' : 'inactive'}">${isActive ? 'Active' : 'Inactive'}</span></td>
+          <td class="admin-actions-cell">
+            <div class="util-dropdown" id="dropdown-${u.id}">
+              <button class="util-dropbtn" onclick="toggleAdminDropdown('${u.id}')">
+                ⚙️ Utilities ▾
+              </button>
+              <div class="util-dropdown-content">
+                ${actionsHtml}
+              </div>
             </div>
-          </div>
-        </td>
-        <td style="display: none; gap: 5px;">
-          <button class="btn btn-xs btn-outline" 
-                  onclick="openUsernameEditor('${u.id}', '${(u.name || '').replace(/'/g, "\\'")}', '${u.email}')" 
-                  title="Edit Username">
-            ✏️ Edit
-          </button>
-          <button class="btn btn-xs ${isActive ? 'btn-danger' : 'btn-success'}" 
-                  onclick="toggleUserStatus('${u.id}')">
-            ${isActive ? 'Deactivate' : 'Activate'}
-          </button>
-          <button class="btn btn-xs btn-primary" onclick="changeUserPassword('${u.id}')" title="Change Password">
-            🔑 Change
-          </button>
-          <button class="btn btn-xs btn-danger" onclick="deleteUserAccount('${u.id}')" title="Permanently Delete Account">
-            🗑️ Delete
-          </button>
-          ${plan !== 'pro' ? `
-            <button class="btn btn-xs btn-primary" onclick="giftProSubscription('${u.id}')" title="Gift 1 Month Free Pro">
-              🎁 Gift Pro
-            </button>
-          ` : ''}
-        </td>
-      </tr>
-    `;
+          </td>
+        </tr>
+      `;
+    } else {
+      // Moderator view: NEVER expose passwords, role assignment, or direct delete/password change
+      const canModerateTarget = !targetIsAdmin && !isSelf;
+      actionsHtml = `
+        <button onclick="adminOpenSupportTicket('${u.id}', '${safeNameAttr}')">💬 Open Support Ticket</button>
+        ${canModerateTarget ? `
+          <button onclick="openUsernameEditor('${u.id}', '${safeNameAttr}', '${u.email}')">✏️ Edit Username</button>
+          <button onclick="openStrikeModal('${u.id}')" style="color: #ffab00;">⚠️ Issue Strike (${strikeCount}/3)</button>
+          <button onclick="toggleUserStatus('${u.id}')">${isActive ? '🔴 Deactivate' : '🟢 Activate'}</button>
+          <button onclick="openModRequestModal('${u.id}', 'password_change')" style="color: var(--accent-primary);">🔑 Request Password Change</button>
+          <button class="danger-action" onclick="openModRequestModal('${u.id}', 'delete_account')">🗑️ Request Deletion</button>
+        ` : ''}
+      `;
+
+      return `
+        <tr>
+          <td>${sanitizeHTML(u.name || 'Unknown')} ${strikeBadgeHtml}</td>
+          <td style="font-size: 0.8rem;">${sanitizeHTML(u.email)}</td>
+          <td>${roleBadgeHtml}</td>
+          <td><span class="badge ${plan === 'pro' ? 'pro' : ''}">${plan.toUpperCase()}</span></td>
+          <td>${joinDate}</td>
+          <td><span class="badge ${isActive ? 'active' : 'inactive'}">${isActive ? 'Active' : 'Inactive'}</span></td>
+          <td class="admin-actions-cell">
+            <div class="util-dropdown" id="dropdown-${u.id}">
+              <button class="util-dropbtn" onclick="toggleAdminDropdown('${u.id}')">
+                ⚙️ Actions ▾
+              </button>
+              <div class="util-dropdown-content">
+                ${actionsHtml}
+              </div>
+            </div>
+          </td>
+        </tr>
+      `;
+    }
   }).join('');
 }
 
-// Toggle admin status for a user
-window.toggleAdminStatus = async (userId) => {
-  if (!isAdmin()) return;
+// Set role ('admin' | 'moderator' | 'member') for a user (Admin only)
+window.setUserRole = async (userId, newRole) => {
+  if (!isAdmin()) {
+    return alert('Only admins can change user roles.');
+  }
   const user = state.allUsers.find(u => u.id === userId);
   if (!user) return;
 
-  const newAdminState = !user.isAdmin;
-  const action = newAdminState ? 'Make Admin' : 'Remove Admin';
+  if (isRootAdminEmail(user.email) && newRole !== 'admin') {
+    return alert('Root admin accounts cannot be demoted.');
+  }
 
-  if (!confirm(`${action} for ${user.name || user.email}?`)) return;
+  if (state.user && state.user.id === userId && newRole !== 'admin') {
+    return alert('You cannot remove your own admin role while logged in.');
+  }
 
-  user.isAdmin = newAdminState;
+  const roleLabels = { admin: 'Admin', moderator: 'Moderator', member: 'Member' };
+  const label = roleLabels[newRole] || 'Member';
+  if (!confirm(`Set ${user.name || user.email}'s role to ${label}?`)) return;
+
+  const isAdminFlag = newRole === 'admin';
+  const isModFlag = newRole === 'moderator';
+
+  user.role = newRole;
+  user.isAdmin = isAdminFlag;
+  user.isModerator = isModFlag;
 
   // Persist to Firebase
   if (firebaseDB) {
-    await firebaseDB.ref('users/' + userId).update({ isAdmin: newAdminState })
-      .catch(err => console.error('Failed to update admin status:', err));
+    try {
+      await firebaseDB.ref('users/' + userId).update({
+        role: newRole,
+        isAdmin: isAdminFlag,
+        isModerator: isModFlag
+      });
+    } catch (err) {
+      console.error('Failed to update user role:', err);
+      alert('Failed to save role to database: ' + err.message);
+      return;
+    }
   }
 
-  // Refresh the table
+  // Persist in local allUsers cache
+  localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
+
+  // If the current logged-in user was modified, sync session immediately
+  if (state.user && state.user.id === userId) {
+    state.user.role = newRole;
+    state.user.isAdmin = isAdminFlag;
+    state.user.isModerator = isModFlag;
+    saveLocalUserSession();
+    updateAuthUI();
+  }
+
+  if (typeof sendNotification === 'function' && (!state.user || state.user.id !== userId)) {
+    sendNotification(userId, 'Account Role Updated 🛡️', `Your account role has been updated to ${label}.`);
+  }
+
+  logModerationAction('Role Changed', `Set ${user.name || user.email} role to ${label}`, user.email);
   loadUsersTable();
+  if (typeof renderCatchFeed === 'function') renderCatchFeed();
+  alert(`${user.name || user.email} is now a ${label}.`);
+};
+
+// Backwards-compatible wrapper for toggleAdminStatus
+window.toggleAdminStatus = async (userId) => {
+  const user = state.allUsers.find(u => u.id === userId);
+  if (!user) return;
+  const nextRole = getUserRole(user) === 'admin' ? 'member' : 'admin';
+  return window.setUserRole(userId, nextRole);
 };
 
 window.deleteUserAccount = async (userId) => {
+  if (!isAdmin()) {
+    return alert('Only admins can permanently delete accounts. Moderators can submit a deletion request.');
+  }
   const user = state.allUsers.find(u => u.id === userId);
   if (!user) return;
+
+  if (isRootAdminEmail(user.email) || (state.user && state.user.id === userId)) {
+    return alert('You cannot delete this admin account.');
+  }
 
   if (!confirm(`⚠️ PERMANENT DELETE\n\nAre you sure you want to permanently delete the account for ${user.email}?\n\nThis cannot be undone!`)) return;
 
@@ -6068,6 +6321,7 @@ window.deleteUserAccount = async (userId) => {
     state.allUsers = state.allUsers.filter(u => u.id !== userId);
     localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
 
+    logModerationAction('Account Deleted', `Permanently deleted account ${user.email}`, user.email);
     alert(`Account for ${user.email} has been permanently deleted.`);
     loadUsersTable();
   } catch (err) {
@@ -6083,19 +6337,21 @@ async function verifySessionStatus() {
   const userRef = firebaseDB.ref('users/' + state.user.id);
 
   try {
-    // Switch to real-time listener for immediate deactivation response and profile sync
+    // Switch to real-time listener for immediate deactivation response, role sync, and profile sync
     userRef.on('value', (snapshot) => {
       const userData = snapshot.val();
       if (!userData) return;
 
-      if (userData.active === false && !state.user.id.includes('_main_root')) {
+      if (userData.active === false && !isRootAdminEmail(state.user.email) && !state.user.id.includes('_main_root')) {
         // Stop listening before logging out to avoid infinite loop or errors
         userRef.off('value');
         alert('Your account has been deactivated. Please contact info@irishfishinghub.com if you believe this is a mistake.');
         logout();
       } else {
-        // Sync profile data from Firebase to local state
+        // Sync profile and role data from Firebase to local state
         let changed = false;
+        let roleChanged = false;
+
         if (userData.avatar && state.user.avatar !== userData.avatar) {
           state.user.avatar = userData.avatar;
           changed = true;
@@ -6108,14 +6364,35 @@ async function verifySessionStatus() {
           state.user.name = userData.name;
           changed = true;
         }
+        if (userData.badges !== undefined && JSON.stringify(state.user.badges || []) !== JSON.stringify(userData.badges || [])) {
+          state.user.badges = userData.badges;
+          changed = true;
+        }
+
+        const prevRole = getUserRole(state.user);
+        const remoteRole = getUserRole({ ...state.user, ...userData });
+        if (prevRole !== remoteRole || state.user.role !== remoteRole || Boolean(state.user.isAdmin) !== (remoteRole === 'admin') || Boolean(state.user.isModerator) !== (remoteRole === 'moderator')) {
+          state.user.role = remoteRole;
+          state.user.isAdmin = remoteRole === 'admin';
+          state.user.isModerator = remoteRole === 'moderator';
+          changed = true;
+          roleChanged = true;
+        }
 
         if (changed) {
-          persistUserData();
+          saveLocalUserSession();
           updateAuthUI();
           // If we are currently viewing the profile modal, update the preview
           const preview = document.getElementById('profile-avatar-preview');
           if (preview && state.user.avatar) {
             preview.src = state.user.avatar;
+          }
+          if (roleChanged && document.getElementById('page-admin')?.style.display === 'block') {
+            if (!isStaff()) {
+              showPage('home');
+            } else {
+              loadAdminDashboard();
+            }
           }
         }
       }
@@ -6127,6 +6404,9 @@ async function verifySessionStatus() {
 }
 
 window.changeUserPassword = (userId) => {
+  if (!isAdmin()) {
+    return alert('Only admins can directly change passwords. Moderators can submit a password change request.');
+  }
   const user = state.allUsers.find(u => u.id === userId);
   if (!user) return;
 
@@ -6139,6 +6419,7 @@ window.changeUserPassword = (userId) => {
   localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
   syncUserToFirebase(user);
 
+  logModerationAction('Password Changed', `Updated password for ${user.email}`, user.email);
   alert(`Password updated for ${user.email}`);
   loadUsersTable();
 };
@@ -6176,6 +6457,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 window.giftProSubscription = (userId) => {
+  if (!isAdmin()) return alert('Only admins can gift Pro subscriptions.');
   if (!confirm('Are you sure you want to gift this user 1 month of Pro status for free?')) return;
 
   const user = state.allUsers.find(u => u.id === userId);
@@ -6186,6 +6468,7 @@ window.giftProSubscription = (userId) => {
   user.proExpirationDate = Date.now() + (30 * 24 * 60 * 60 * 1000);
 
   localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
+  syncUserToFirebase(user);
 
   // If this is the current user, update their state too
   if (state.user && state.user.id === userId) {
@@ -6200,8 +6483,17 @@ window.giftProSubscription = (userId) => {
 };
 
 window.toggleUserStatus = (userId) => {
+  if (!isStaff()) return;
   const user = state.allUsers.find(u => u.id === userId);
   if (!user) return;
+
+  if (!isAdmin() && (getUserRole(user) === 'admin' || (state.user && state.user.id === userId))) {
+    return alert('Moderators cannot deactivate admin accounts or their own account.');
+  }
+
+  if (isRootAdminEmail(user.email)) {
+    return alert('Root admin accounts cannot be deactivated.');
+  }
 
   user.active = user.active === false ? true : false;
   // Timestamp for auto-deletion logic
@@ -6213,7 +6505,12 @@ window.toggleUserStatus = (userId) => {
 
   // Sync changes locally and globally
   localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
-  syncUserToFirebase(user);
+  if (firebaseDB) {
+    firebaseDB.ref('users/' + userId).update({
+      active: user.active,
+      deactivationDate: user.deactivationDate || null
+    }).catch(err => console.error('Failed to update user status:', err));
+  }
 
   // Email Notification Logic for Deactivation
   if (user.active === false && user.email) {
@@ -6226,6 +6523,11 @@ window.toggleUserStatus = (userId) => {
   }
 
   // Refresh UI
+  logModerationAction(
+    user.active === false ? 'Account Deactivated' : 'Account Activated',
+    `${user.active === false ? 'Deactivated' : 'Activated'} account ${user.email}`,
+    user.email
+  );
   loadUsersTable();
 
   // If current user is being deactivated, log them out
@@ -6233,14 +6535,535 @@ window.toggleUserStatus = (userId) => {
     logout();
     return;
   }
+};
 
-  loadUsersTable();
+// ============================================
+// Moderation Audit Log (Admin Read-Only View)
+// ============================================
+function logModerationAction(action, details, targetLabel = '') {
+  if (!state.user) return;
+  const entry = {
+    id: 'audit_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    action,
+    details,
+    targetLabel,
+    actorId: state.user.id || 'unknown',
+    actorName: state.user.name || state.user.email || 'Staff',
+    actorRole: getUserRole(state.user),
+    timestamp: Date.now()
+  };
+
+  if (!state.auditLogs) state.auditLogs = [];
+  state.auditLogs.unshift(entry);
+  if (state.auditLogs.length > 200) state.auditLogs = state.auditLogs.slice(0, 200);
+
+  if (firebaseDB) {
+    firebaseDB.ref('system/moderationAuditLog/' + entry.id).set(entry)
+      .catch(err => console.warn('Audit log write failed:', err));
+  }
+  if (isAdmin()) {
+    renderAuditLog();
+  }
+}
+
+let _auditLogListenerAttached = false;
+function loadAuditLog() {
+  if (!isAdmin()) return;
+  if (!firebaseDB) {
+    renderAuditLog();
+    return;
+  }
+  if (_auditLogListenerAttached) {
+    renderAuditLog();
+    return;
+  }
+  _auditLogListenerAttached = true;
+
+  firebaseDB.ref('system/moderationAuditLog').limitToLast(150).on('value', (snapshot) => {
+    const entries = [];
+    snapshot.forEach(child => {
+      const val = child.val();
+      if (val) entries.push(val);
+    });
+    state.auditLogs = entries.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    renderAuditLog();
+  });
+}
+
+window.renderAuditLog = () => {
+  if (!isAdmin()) return;
+  const listEl = document.getElementById('moderation-audit-log-list');
+  const countEl = document.getElementById('audit-log-count-badge');
+  if (!listEl) return;
+
+  const roleFilter = document.getElementById('audit-log-role-filter')?.value || 'all';
+  const query = (document.getElementById('audit-log-search')?.value || '').trim().toLowerCase();
+
+  const filtered = (state.auditLogs || []).filter(entry => {
+    if (roleFilter !== 'all' && entry.actorRole !== roleFilter) return false;
+    if (query) {
+      const hay = `${entry.action || ''} ${entry.details || ''} ${entry.actorName || ''} ${entry.targetLabel || ''}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+
+  if (countEl) countEl.textContent = `${filtered.length} action${filtered.length === 1 ? '' : 's'}`;
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = '<div class="empty-state"><p>No matching moderation actions found.</p></div>';
+    return;
+  }
+
+  listEl.innerHTML = filtered.slice(0, 100).map(entry => {
+    const timeStr = entry.timestamp ? new Date(entry.timestamp).toLocaleString('en-GB', {
+      day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
+    }) : '';
+    const roleClass = entry.actorRole === 'moderator' ? 'role-moderator' : 'role-admin';
+    const roleBadge = entry.actorRole === 'moderator'
+      ? '<span class="role-badge role-moderator">Mod</span>'
+      : '<span class="role-badge role-admin">Admin</span>';
+
+    return `
+      <div class="audit-log-item ${roleClass}">
+        <div style="min-width: 0; flex: 1;">
+          <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 3px;">
+            <strong style="color: var(--text-main);">${sanitizeHTML(entry.action || 'Action')}</strong>
+            ${roleBadge}
+            <span style="color: var(--text-secondary); font-size: 0.8rem;">by <strong>${sanitizeHTML(entry.actorName || 'Staff')}</strong></span>
+          </div>
+          <div style="color: var(--text-secondary); font-size: 0.82rem;">${sanitizeHTML(entry.details || '')}</div>
+        </div>
+        <span style="font-size: 0.75rem; color: var(--text-muted); white-space: nowrap;">${timeStr}</span>
+      </div>
+    `;
+  }).join('');
+};
+
+// ============================================
+// User Warning / Strike System (1/3 - 3/3)
+// ============================================
+function getUserStrikes(user) {
+  if (!user || !user.strikes) return [];
+  if (Array.isArray(user.strikes)) return user.strikes.filter(Boolean);
+  if (typeof user.strikes === 'object') return Object.values(user.strikes).filter(Boolean);
+  return [];
+}
+
+window.openStrikeModal = (userId) => {
+  if (!isStaff()) return;
+  const user = state.allUsers.find(u => u.id === userId);
+  if (!user) return;
+  if (getUserRole(user) === 'admin' || (state.user && state.user.id === userId)) {
+    return alert('You cannot issue a strike to an admin account or yourself.');
+  }
+
+  const strikes = getUserStrikes(user);
+  document.getElementById('strike-userid').value = userId;
+  document.getElementById('strike-target-label').textContent = `${user.name || 'Unknown'} (${user.email})`;
+  const badge = document.getElementById('strike-current-badge');
+  if (badge) {
+    badge.textContent = `${strikes.length}/3`;
+    badge.classList.toggle('maxed', strikes.length >= 3);
+  }
+  document.getElementById('strike-preset-reason').value = '';
+  document.getElementById('strike-reason-input').value = '';
+
+  const historyEl = document.getElementById('strike-history-list');
+  if (historyEl) {
+    if (strikes.length === 0) {
+      historyEl.innerHTML = '<div style="font-size: 0.8rem; color: var(--text-muted);">No previous strikes on record.</div>';
+    } else {
+      historyEl.innerHTML = strikes.map((s, idx) => {
+        const dt = s.timestamp ? new Date(s.timestamp).toLocaleDateString('en-GB') : '';
+        return `
+          <div style="background: rgba(255,171,0,0.08); border: 1px solid rgba(255,171,0,0.2); border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; font-size: 0.78rem;">
+            <strong>Strike ${idx + 1}:</strong> ${sanitizeHTML(s.reason || 'Rule violation')}
+            <div style="color: var(--text-muted); font-size: 0.72rem;">By ${sanitizeHTML(s.issuedBy || 'Staff')} • ${dt}</div>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  document.getElementById('strike-modal').classList.add('active');
+};
+
+window.closeStrikeModal = () => {
+  document.getElementById('strike-modal').classList.remove('active');
+};
+
+window.applyStrikePreset = (val) => {
+  if (!val) return;
+  const input = document.getElementById('strike-reason-input');
+  if (input) input.value = val;
+};
+
+window.submitUserStrike = async () => {
+  if (!isStaff() || !state.user) return;
+  const userId = document.getElementById('strike-userid').value;
+  const reason = document.getElementById('strike-reason-input').value.trim();
+  if (!reason) return alert('Please enter a reason for the strike.');
+
+  const user = state.allUsers.find(u => u.id === userId);
+  if (!user) return alert('User not found.');
+  if (getUserRole(user) === 'admin' || state.user.id === userId) {
+    return alert('You cannot issue a strike to this account.');
+  }
+
+  const strikes = [...getUserStrikes(user)];
+  strikes.push({
+    id: 'strike_' + Date.now(),
+    reason,
+    issuedBy: state.user.name || state.user.email,
+    issuedById: state.user.id,
+    issuedByRole: getUserRole(state.user),
+    timestamp: Date.now()
+  });
+
+  user.strikes = strikes;
+  user.strikeCount = strikes.length;
+  localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
+
+  try {
+    if (firebaseDB) {
+      await firebaseDB.ref('users/' + userId).update({
+        strikes,
+        strikeCount: strikes.length
+      });
+    }
+
+    if (typeof sendNotification === 'function') {
+      sendNotification(
+        userId,
+        `Account Warning ⚠️ (Strike ${strikes.length}/3)`,
+        `You received a formal warning from ${getUserRole(state.user) === 'admin' ? 'an Admin' : 'a Moderator'}.\nReason: ${reason}`
+      );
+      if (strikes.length >= 3) {
+        (state.allUsers || []).filter(u => getUserRole(u) === 'admin').forEach(adminUser => {
+          sendNotification(
+            adminUser.id,
+            'User Reached 3/3 Strikes 🚨',
+            `${user.name || user.email} has reached ${strikes.length}/3 strikes. Latest reason: ${reason}`
+          );
+        });
+      }
+    }
+
+    logModerationAction('Strike Issued', `Issued strike ${strikes.length}/3 to ${user.email}: "${reason}"`, user.email);
+    window.closeStrikeModal();
+    loadUsersTable();
+
+    if (strikes.length >= 3 && user.active !== false) {
+      if (confirm(`${user.name || user.email} now has ${strikes.length}/3 strikes.\n\nWould you like to deactivate their account now?`)) {
+        toggleUserStatus(userId);
+      }
+    } else {
+      alert(`Strike ${strikes.length}/3 issued to ${user.name || user.email}.`);
+    }
+  } catch (err) {
+    console.error('Failed to issue strike:', err);
+    alert('Failed to issue strike: ' + err.message);
+  }
+};
+
+window.clearUserStrikes = async (userId) => {
+  if (!isAdmin()) return alert('Only admins can clear user strikes.');
+  const user = state.allUsers.find(u => u.id === userId);
+  if (!user) return;
+  if (!confirm(`Clear all strikes for ${user.name || user.email}?`)) return;
+
+  user.strikes = [];
+  user.strikeCount = 0;
+  localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
+
+  try {
+    if (firebaseDB) {
+      await firebaseDB.ref('users/' + userId).update({ strikes: [], strikeCount: 0 });
+    }
+    logModerationAction('Strikes Cleared', `Cleared all strikes for ${user.email}`, user.email);
+    loadUsersTable();
+    alert(`Strikes cleared for ${user.email}.`);
+  } catch (err) {
+    alert('Failed to clear strikes: ' + err.message);
+  }
+};
+
+// ============================================
+// Moderator Requests Queue (Deletion & Password Change)
+// ============================================
+window.openModRequestModal = (userId, type) => {
+  if (!isStaff()) return;
+  const user = state.allUsers.find(u => u.id === userId);
+  if (!user) return;
+
+  if (getUserRole(user) === 'admin') {
+    return alert('You cannot submit this request for an admin account.');
+  }
+
+  document.getElementById('mod-request-userid').value = userId;
+  document.getElementById('mod-request-type').value = type;
+  document.getElementById('mod-request-reason').value = '';
+  document.getElementById('mod-request-target-label').textContent = `${user.name || 'Unknown'} (${user.email})`;
+  document.getElementById('mod-request-modal-title').textContent = type === 'delete_account'
+    ? '🗑️ Request Account Deletion'
+    : '🔑 Request Password Change';
+
+  document.getElementById('mod-request-modal').classList.add('active');
+};
+
+window.closeModRequestModal = () => {
+  document.getElementById('mod-request-modal').classList.remove('active');
+};
+
+window.submitModRequest = async () => {
+  if (!isStaff() || !state.user) return;
+  const userId = document.getElementById('mod-request-userid').value;
+  const type = document.getElementById('mod-request-type').value;
+  const reason = document.getElementById('mod-request-reason').value.trim();
+
+  if (!reason) {
+    return alert('Please provide a reason for the admin.');
+  }
+
+  const targetUser = state.allUsers.find(u => u.id === userId);
+  if (!targetUser) return alert('Target user not found.');
+
+  const reqId = 'modreq_' + Date.now();
+  const reqPayload = {
+    id: reqId,
+    type: type,
+    targetUserId: targetUser.id,
+    targetUserName: targetUser.name || 'Unknown',
+    targetUserEmail: targetUser.email || '',
+    reason: reason,
+    requestedBy: state.user.name || state.user.email,
+    requestedById: state.user.id,
+    requestedByEmail: state.user.email,
+    status: 'pending',
+    createdAt: Date.now()
+  };
+
+  try {
+    if (firebaseDB) {
+      await firebaseDB.ref('system/moderatorRequests/' + reqId).set(reqPayload);
+      // Notify all admins in-app
+      if (typeof sendNotification === 'function') {
+        const typeLabel = type === 'delete_account' ? 'Account Deletion' : 'Password Change';
+        (state.allUsers || []).filter(u => getUserRole(u) === 'admin').forEach(adminUser => {
+          sendNotification(
+            adminUser.id,
+            `New Mod Request: ${typeLabel}`,
+            `${reqPayload.requestedBy} requested a ${typeLabel.toLowerCase()} for ${reqPayload.targetUserEmail}.`
+          );
+        });
+      }
+    } else {
+      state.moderatorRequests.unshift(reqPayload);
+      renderModeratorRequests(state.modRequestFilter || 'pending');
+    }
+    logModerationAction(
+      'Mod Request Submitted',
+      `Requested ${type === 'delete_account' ? 'account deletion' : 'password change'} for ${targetUser.email}: "${reason}"`,
+      targetUser.email
+    );
+    closeModRequestModal();
+    alert('Request submitted to Admins for review.');
+  } catch (err) {
+    console.error('Failed to submit moderator request:', err);
+    alert('Failed to submit request: ' + err.message);
+  }
+};
+
+let _modRequestsListenerAttached = false;
+function loadModeratorRequests() {
+  if (!isStaff()) return;
+  if (!firebaseDB) {
+    renderModeratorRequests(state.modRequestFilter || 'pending');
+    return;
+  }
+
+  if (_modRequestsListenerAttached) {
+    renderModeratorRequests(state.modRequestFilter || 'pending');
+    return;
+  }
+  _modRequestsListenerAttached = true;
+
+  firebaseDB.ref('system/moderatorRequests').on('value', (snapshot) => {
+    const list = [];
+    snapshot.forEach(child => {
+      const val = child.val();
+      if (val) {
+        if (!val.id) val.id = child.key;
+        list.push(val);
+      }
+    });
+    state.moderatorRequests = list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    renderModeratorRequests(state.modRequestFilter || 'pending');
+  });
+}
+
+window.filterModRequests = (filter, btnEl) => {
+  state.modRequestFilter = filter;
+  if (btnEl) {
+    document.querySelectorAll('.mod-request-filters .btn').forEach(btn => {
+      btn.classList.remove('btn-primary');
+      btn.classList.add('btn-outline');
+    });
+    btnEl.classList.remove('btn-outline');
+    btnEl.classList.add('btn-primary');
+  }
+  renderModeratorRequests(filter);
+};
+
+function renderModeratorRequests(filter = 'pending') {
+  const listEl = document.getElementById('moderator-requests-list');
+  const badgeEl = document.getElementById('pending-mod-requests-badge');
+  if (!listEl) return;
+
+  const allRequests = state.moderatorRequests || [];
+  const pendingCount = allRequests.filter(r => r.status === 'pending').length;
+  if (badgeEl) badgeEl.textContent = `${pendingCount} pending`;
+
+  const visible = filter === 'all'
+    ? allRequests
+    : filter === 'resolved'
+      ? allRequests.filter(r => r.status !== 'pending')
+      : allRequests.filter(r => r.status === 'pending');
+
+  if (visible.length === 0) {
+    listEl.innerHTML = `<div class="empty-state"><p>No ${filter === 'all' ? '' : filter + ' '}moderator requests.</p></div>`;
+    return;
+  }
+
+  const callerIsAdmin = isAdmin();
+  listEl.innerHTML = visible.map(req => {
+    const typeLabel = req.type === 'delete_account' ? '🗑️ Account Deletion Request' : '🔑 Password Change Request';
+    const dateStr = req.createdAt ? new Date(req.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    const statusLabel = (req.status || 'pending').toUpperCase();
+
+    return `
+      <div class="mod-request-card ${req.status || 'pending'}">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <strong style="color: var(--text-main);">${typeLabel}</strong>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span class="report-status-badge ${req.status === 'approved' ? 'dismissed' : req.status === 'denied' ? 'removed' : 'pending'}">${statusLabel}</span>
+            <span style="font-size: 0.75rem; color: var(--text-muted);">${dateStr}</span>
+          </div>
+        </div>
+        <div style="font-size: 0.88rem; color: var(--text-secondary);">
+          <div><strong>Target User:</strong> ${sanitizeHTML(req.targetUserName || 'Unknown')} (${sanitizeHTML(req.targetUserEmail || 'N/A')})</div>
+          <div><strong>Requested By:</strong> ${sanitizeHTML(req.requestedBy || 'Moderator')}</div>
+          <div style="margin-top: 4px;"><strong>Reason:</strong> ${sanitizeHTML(req.reason || 'No reason provided')}</div>
+          ${req.reviewNote ? `<div style="margin-top: 4px; color: var(--accent-primary);"><strong>Admin Note:</strong> ${sanitizeHTML(req.reviewNote)}</div>` : ''}
+          ${req.reviewedBy ? `<div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 4px;">Reviewed by ${sanitizeHTML(req.reviewedBy)}</div>` : ''}
+        </div>
+        ${callerIsAdmin && req.status === 'pending' ? `
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px;">
+            <button class="btn btn-sm btn-primary" onclick="approveModRequest('${req.id}')">
+              ${req.type === 'delete_account' ? '✅ Approve & Delete Account' : '🔑 Set Password & Approve'}
+            </button>
+            <button class="btn btn-sm btn-danger" onclick="denyModRequest('${req.id}')">❌ Deny</button>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+window.approveModRequest = async (reqId) => {
+  if (!isAdmin()) return alert('Only admins can approve moderator requests.');
+  const req = (state.moderatorRequests || []).find(r => r.id === reqId);
+  if (!req || req.status !== 'pending') return;
+
+  if (req.type === 'delete_account') {
+    if (!confirm(`Approve deletion of ${req.targetUserEmail}?\n\nThis will permanently remove their account.`)) return;
+    try {
+      if (firebaseDB) {
+        await firebaseDB.ref('users/' + req.targetUserId).remove();
+        await firebaseDB.ref('system/moderatorRequests/' + reqId).update({
+          status: 'approved',
+          reviewedBy: state.user.name || 'Admin',
+          reviewedAt: Date.now()
+        });
+      }
+      state.allUsers = state.allUsers.filter(u => u.id !== req.targetUserId);
+      localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
+      loadUsersTable();
+      if (typeof sendNotification === 'function' && req.requestedById) {
+        sendNotification(req.requestedById, 'Deletion Request Approved ✅', `Your request to delete ${req.targetUserEmail} was approved.`);
+      }
+      logModerationAction('Mod Request Approved', `Approved account deletion for ${req.targetUserEmail} (requested by ${req.requestedBy})`, req.targetUserEmail);
+      alert(`Account ${req.targetUserEmail} deleted and request marked approved.`);
+    } catch (err) {
+      alert('Failed to process deletion request: ' + err.message);
+    }
+  } else if (req.type === 'password_change') {
+    const newPassword = prompt(`Enter a new password for ${req.targetUserEmail}:`);
+    if (newPassword === null || newPassword.trim() === '') return;
+
+    try {
+      if (firebaseDB) {
+        await firebaseDB.ref('users/' + req.targetUserId).update({ password: newPassword.trim() });
+        await firebaseDB.ref('system/moderatorRequests/' + reqId).update({
+          status: 'approved',
+          reviewedBy: state.user.name || 'Admin',
+          reviewedAt: Date.now(),
+          reviewNote: 'Password updated by Admin'
+        });
+      }
+      const userObj = state.allUsers.find(u => u.id === req.targetUserId);
+      if (userObj) {
+        userObj.password = newPassword.trim();
+        localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
+      }
+      loadUsersTable();
+      if (typeof sendNotification === 'function' && req.requestedById) {
+        sendNotification(req.requestedById, 'Password Request Approved ✅', `Password change for ${req.targetUserEmail} was completed by an admin.`);
+      }
+      logModerationAction('Mod Request Approved', `Approved password change for ${req.targetUserEmail} (requested by ${req.requestedBy})`, req.targetUserEmail);
+      alert(`Password updated for ${req.targetUserEmail}.`);
+    } catch (err) {
+      alert('Failed to update password: ' + err.message);
+    }
+  }
+};
+
+window.denyModRequest = async (reqId) => {
+  if (!isAdmin()) return alert('Only admins can deny moderator requests.');
+  const req = (state.moderatorRequests || []).find(r => r.id === reqId);
+  if (!req || req.status !== 'pending') return;
+
+  const note = prompt('Optional note for the moderator (leave blank if none):', '');
+  if (note === null) return;
+
+  try {
+    if (firebaseDB) {
+      await firebaseDB.ref('system/moderatorRequests/' + reqId).update({
+        status: 'denied',
+        reviewedBy: state.user.name || 'Admin',
+        reviewedAt: Date.now(),
+        reviewNote: note.trim() || null
+      });
+    }
+    if (typeof sendNotification === 'function' && req.requestedById) {
+      sendNotification(
+        req.requestedById,
+        'Mod Request Denied ❌',
+        `Your request for ${req.targetUserEmail} was denied.${note.trim() ? ' Note: ' + note.trim() : ''}`
+      );
+    }
+    logModerationAction('Mod Request Denied', `Denied ${req.type} request for ${req.targetUserEmail}${note.trim() ? ' (' + note.trim() + ')' : ''}`, req.targetUserEmail);
+  } catch (err) {
+    alert('Failed to deny request: ' + err.message);
+  }
 };
 
 /**
  * Checks for users deactivated > 30 days and removes them
  */
 function cleanupDeactivatedUsers() {
+  if (!isAdmin()) return;
   const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
   const now = Date.now();
   const usersToDelete = state.allUsers.filter(u =>
@@ -6264,9 +7087,139 @@ function cleanupDeactivatedUsers() {
   }
 }
 
+function getTicketThreadId(m) {
+  if (!m) return 'unknown';
+  if (m.userId) return m.userId;
+  if (m.ticketId) return m.ticketId;
+  if (m.source === 'contact_page' || m.from === 'visitor') {
+    return m.id || ('visitor_' + (m.timestamp || 0));
+  }
+  return m.id || 'unknown';
+}
+
+function parseTicketMessageMeta(m) {
+  const rawText = m?.text || '';
+  if (m?.subject) {
+    return { subject: m.subject, body: rawText };
+  }
+  const match = rawText.match(/^\[Subject:\s*([^\]]+)\]\s*\n*/i);
+  if (match) {
+    return {
+      subject: match[1].trim(),
+      body: rawText.slice(match[0].length).trim()
+    };
+  }
+  return { subject: '', body: rawText };
+}
+
+let _ticketMetaListenerAttached = false;
+function loadTicketMetaFromFirebase() {
+  if (!isStaff() || !firebaseDB) return;
+  if (_ticketMetaListenerAttached) return;
+  _ticketMetaListenerAttached = true;
+
+  firebaseDB.ref('system/ticketMeta').on('value', (snap) => {
+    state.ticketMeta = snap.val() || {};
+    if (document.getElementById('page-admin')?.style.display === 'block') {
+      loadAdminMessages();
+      if (document.getElementById('admin-reply-modal')?.classList.contains('active') && state.currentReplyUserId) {
+        renderTicketAssignmentUI(state.currentReplyUserId);
+      }
+    }
+  });
+}
+
+function getSafeTicketMetaKey(threadId) {
+  return String(threadId || 'unknown').replace(/[.#$\[\]\/]/g, '_');
+}
+
+function renderTicketAssignmentUI(threadId) {
+  const selectEl = document.getElementById('reply-assign-select');
+  const labelEl = document.getElementById('reply-assigned-label');
+  const claimBtn = document.getElementById('reply-claim-btn');
+  if (!selectEl || !labelEl) return;
+
+  const key = getSafeTicketMetaKey(threadId);
+  const meta = (state.ticketMeta && state.ticketMeta[key]) || {};
+  const assignedId = meta.assignedToId || '';
+  const assignedName = meta.assignedToName || '';
+
+  labelEl.textContent = assignedName ? `${assignedName} (${meta.assignedToRole === 'moderator' ? 'Mod' : 'Admin'})` : 'Unassigned';
+
+  const staffMembers = (state.allUsers || []).filter(u => isStaff(u));
+  if (state.user && !staffMembers.some(s => s.id === state.user.id)) {
+    staffMembers.unshift(state.user);
+  }
+  selectEl.innerHTML = '<option value="">-- Unassigned --</option>' + staffMembers.map(s => {
+    const r = getUserRole(s) === 'moderator' ? 'Mod' : 'Admin';
+    return `<option value="${sanitizeHTML(s.id)}" ${s.id === assignedId ? 'selected' : ''}>${sanitizeHTML(s.name || s.email)} (${r})</option>`;
+  }).join('');
+
+  if (claimBtn && state.user) {
+    if (assignedId === state.user.id) {
+      claimBtn.textContent = '✖ Unclaim';
+    } else {
+      claimBtn.textContent = '🙋 Claim';
+    }
+  }
+}
+
+window.assignSupportTicket = async (staffId) => {
+  if (!isStaff() || !state.currentReplyUserId) return;
+  const threadId = state.currentReplyUserId;
+  const key = getSafeTicketMetaKey(threadId);
+
+  let payload = {
+    assignedToId: null,
+    assignedToName: null,
+    assignedToRole: null,
+    updatedAt: Date.now()
+  };
+
+  if (staffId) {
+    const targetStaff = (state.allUsers || []).find(u => u.id === staffId) || (state.user && state.user.id === staffId ? state.user : null);
+    if (targetStaff) {
+      payload = {
+        assignedToId: targetStaff.id,
+        assignedToName: targetStaff.name || targetStaff.email,
+        assignedToRole: getUserRole(targetStaff),
+        assignedBy: state.user?.name || 'Staff',
+        updatedAt: Date.now()
+      };
+    }
+  }
+
+  if (!state.ticketMeta) state.ticketMeta = {};
+  state.ticketMeta[key] = payload;
+
+  if (firebaseDB) {
+    await firebaseDB.ref('system/ticketMeta/' + key).update(payload).catch(err => console.error('Ticket assign failed:', err));
+  }
+
+  logModerationAction(
+    'Ticket Assignment',
+    payload.assignedToName ? `Assigned ticket ${threadId} to ${payload.assignedToName}` : `Unassigned ticket ${threadId}`,
+    threadId
+  );
+
+  renderTicketAssignmentUI(threadId);
+  loadAdminMessages();
+};
+
+window.claimCurrentTicket = () => {
+  if (!isStaff() || !state.user || !state.currentReplyUserId) return;
+  const key = getSafeTicketMetaKey(state.currentReplyUserId);
+  const currentAssigned = state.ticketMeta?.[key]?.assignedToId;
+  if (currentAssigned === state.user.id) {
+    return window.assignSupportTicket('');
+  }
+  return window.assignSupportTicket(state.user.id);
+};
+
 function loadAdminMessages() {
+  if (!isStaff()) return;
   const messages = state.supportMessages;
-  const unread = messages.filter(m => !m.read).length;
+  const unread = messages.filter(m => !m.read && !m.isInternalNote && m.from !== 'staff_note').length;
 
   document.getElementById('unread-messages-badge').textContent = `${unread} unread`;
 
@@ -6276,62 +7229,153 @@ function loadAdminMessages() {
     return;
   }
 
-  // Group messages by user
+  // Group messages by unique ticket/user thread
   const userThreads = {};
   messages.forEach(m => {
-    if (!userThreads[m.userId]) {
-      userThreads[m.userId] = {
-        userId: m.userId,
-        userName: m.userName,
-        userEmail: m.userEmail,
+    const threadId = getTicketThreadId(m);
+    const meta = parseTicketMessageMeta(m);
+    const isContactForm = m.source === 'contact_page' || m.from === 'visitor';
+    const isStaffSender = m.from === 'admin' || m.from === 'staff_note' || m.isInternalNote;
+
+    if (!userThreads[threadId]) {
+      const matchedUser = state.allUsers.find(u => u.id === threadId);
+      userThreads[threadId] = {
+        threadId,
+        userId: m.userId || threadId,
+        userName: (!isStaffSender ? m.userName : null) || matchedUser?.name || 'Visitor',
+        userEmail: (!isStaffSender ? m.userEmail : null) || matchedUser?.email || '',
+        subject: meta.subject || '',
+        source: isContactForm ? 'contact_page' : 'in_app',
+        resolved: Boolean(m.resolved),
         messages: [],
-        hasUnread: false
+        hasUnread: false,
+        lastTimestamp: m.timestamp || 0
       };
+    } else {
+      if (!isStaffSender) {
+        if (m.userName) userThreads[threadId].userName = m.userName;
+        if (m.userEmail) userThreads[threadId].userEmail = m.userEmail;
+      }
+      if (!userThreads[threadId].subject && meta.subject) {
+        userThreads[threadId].subject = meta.subject;
+      }
+      if (isContactForm) {
+        userThreads[threadId].source = 'contact_page';
+      }
+      if (m.resolved !== undefined) {
+        userThreads[threadId].resolved = Boolean(m.resolved);
+      }
     }
-    userThreads[m.userId].messages.push(m);
-    if (!m.read) userThreads[m.userId].hasUnread = true;
+
+    userThreads[threadId].messages.push(m);
+    if (!m.read && !m.isInternalNote && m.from !== 'staff_note') userThreads[threadId].hasUnread = true;
+    if ((m.timestamp || 0) > userThreads[threadId].lastTimestamp) {
+      userThreads[threadId].lastTimestamp = m.timestamp || 0;
+    }
   });
 
-  listEl.innerHTML = Object.values(userThreads).map(thread => {
+  const sortedThreads = Object.values(userThreads).sort((a, b) => b.lastTimestamp - a.lastTimestamp);
+  const callerIsAdmin = isAdmin();
+
+  listEl.innerHTML = sortedThreads.map(thread => {
     const lastMsg = thread.messages[thread.messages.length - 1];
+    const lastMeta = parseTicketMessageMeta(lastMsg);
     const time = new Date(lastMsg.timestamp).toLocaleString('en-GB', {
       day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
     });
+    const isContact = thread.source === 'contact_page';
+    const rawPreview = (lastMsg.isInternalNote || lastMsg.from === 'staff_note')
+      ? `🔒 [Internal Note] ${lastMeta.body || lastMsg.text}`
+      : (lastMeta.body || lastMsg.text);
+    const previewText = thread.subject ? `${thread.subject}: ${rawPreview}` : rawPreview;
+    const tMeta = state.ticketMeta?.[getSafeTicketMetaKey(thread.threadId)];
+    const assignedLabel = tMeta?.assignedToName ? `👤 ${tMeta.assignedToName}` : '';
 
     return `
       <div class="message-item ${thread.hasUnread ? 'unread' : ''}" 
-           onclick="openAdminReply('${thread.userId}')">
-        <div class="message-avatar">👤</div>
+           onclick="openAdminReply('${thread.threadId}')">
+        <div class="message-avatar">${isContact ? '📩' : '👤'}</div>
         <div class="message-content">
           <div class="message-header">
-            <span class="message-sender">${thread.userName}</span>
+            <span class="message-sender">
+              ${sanitizeHTML(thread.userName || 'Visitor')}
+              ${thread.userEmail ? `<span style="font-weight: 400; font-size: 0.8rem; color: var(--accent-primary); margin-left: 6px;">${sanitizeHTML(thread.userEmail)}</span>` : ''}
+            </span>
             <span class="message-time">${time}</span>
           </div>
-          <div class="message-preview">${lastMsg.text}</div>
+          <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 4px; flex-wrap: wrap;">
+            <span class="ticket-source-badge ${isContact ? 'contact' : 'inapp'}">${isContact ? '📩 Footer Contact Form' : '💬 In-App Chat'}</span>
+            ${assignedLabel ? `<span class="ticket-source-badge" style="background: rgba(168,85,247,0.16); color: #e9d5ff; border: 1px solid rgba(168,85,247,0.35);">${sanitizeHTML(assignedLabel)}</span>` : ''}
+            ${thread.resolved ? '<span class="ticket-source-badge resolved">✅ Resolved</span>' : ''}
+            ${thread.subject ? `<span style="font-size: 0.78rem; color: var(--text-main); font-weight: 600;">Subject: ${sanitizeHTML(thread.subject)}</span>` : ''}
+          </div>
+          <div class="message-preview">${sanitizeHTML(previewText)}</div>
         </div>
-        <button class="delete-thread-btn" onclick="event.stopPropagation(); deleteSupportThread('${thread.userId}')" title="Delete thread">🗑️</button>
+        ${callerIsAdmin ? `<button class="delete-thread-btn" onclick="event.stopPropagation(); deleteSupportThread('${thread.threadId}')" title="Delete thread">🗑️</button>` : ''}
       </div>
     `;
   }).join('');
 }
 
-window.openAdminReply = (userId) => {
-  state.currentReplyUserId = userId;
+window.openAdminReply = (threadId) => {
+  if (!isStaff()) return;
+  state.currentReplyUserId = threadId;
 
   // Mark messages as read
   state.supportMessages.forEach(m => {
-    if (m.userId === userId && !m.read) {
+    if (getTicketThreadId(m) === threadId && !m.read) {
       m.read = true;
       syncMessageToFirebase(m);
     }
   });
   localStorage.setItem('fishing_support_messages', JSON.stringify(state.supportMessages));
 
-  // Get thread for this user
-  const thread = state.supportMessages.filter(m => m.userId === userId);
-  const user = state.allUsers.find(u => u.id === userId);
+  // Get thread messages
+  const thread = state.supportMessages.filter(m => getTicketThreadId(m) === threadId);
+  const user = state.allUsers.find(u => u.id === threadId);
+  const firstUserMsg = thread.find(m => m.from !== 'admin' && m.from !== 'staff_note' && !m.isInternalNote) || thread[0] || {};
 
-  document.getElementById('reply-to-user').textContent = user?.name || 'User';
+  const displayName = user?.name || firstUserMsg.userName || 'Visitor';
+  const displayEmail = user?.email || firstUserMsg.userEmail || '';
+  const displaySubject = thread.map(m => parseTicketMessageMeta(m).subject).find(Boolean) || '';
+  const isContact = thread.some(m => m.source === 'contact_page' || m.from === 'visitor');
+  const isResolved = thread.some(m => m.resolved === true);
+
+  document.getElementById('reply-to-user').textContent = displayName;
+
+  const metaEl = document.getElementById('reply-ticket-meta');
+  if (metaEl) {
+    metaEl.style.display = 'flex';
+    metaEl.innerHTML = `
+      <div class="ticket-meta-row">
+        <span class="ticket-source-badge ${isContact ? 'contact' : 'inapp'}">${isContact ? '📩 Footer Contact Form' : '💬 In-App Support Chat'}</span>
+        ${isResolved ? '<span class="ticket-source-badge resolved">✅ Resolved</span>' : ''}
+        ${displayEmail ? `<span><strong>Email:</strong> <a href="mailto:${encodeURIComponent(displayEmail)}" style="color: var(--accent-primary);">${sanitizeHTML(displayEmail)}</a></span>` : '<span style="color: var(--text-muted);">No email on file</span>'}
+      </div>
+      ${displaySubject ? `<div class="ticket-meta-row"><strong>Subject:</strong> <span>${sanitizeHTML(displaySubject)}</span></div>` : ''}
+      ${isContact && displayEmail ? `<div class="ticket-meta-row" style="font-size: 0.78rem; color: var(--accent-warning);">Note: This visitor submitted via the public Contact Us page without logging in. Use "Email Visitor" to send a reply to their inbox, and log your reply below for team records.</div>` : ''}
+    `;
+  }
+
+  renderTicketAssignmentUI(threadId);
+
+  const emailBtn = document.getElementById('reply-via-email-btn');
+  if (emailBtn) {
+    if (displayEmail) {
+      const mailSubject = encodeURIComponent(displaySubject ? `Re: ${displaySubject} - Irish Fishing Hub` : 'Support Reply - Irish Fishing Hub');
+      const mailBody = encodeURIComponent(`Hi ${displayName},\n\nThank you for contacting Irish Fishing Hub.\n\n`);
+      emailBtn.href = `mailto:${displayEmail}?subject=${mailSubject}&body=${mailBody}`;
+      emailBtn.style.display = 'inline-flex';
+    } else {
+      emailBtn.style.display = 'none';
+    }
+  }
+
+  const resolvedBtn = document.getElementById('reply-toggle-resolved-btn');
+  if (resolvedBtn) {
+    resolvedBtn.textContent = isResolved ? '🔄 Reopen Ticket' : '✅ Mark Resolved';
+  }
+
   renderAdminReplyThread(thread);
 
   document.getElementById('admin-reply-modal').classList.add('active');
@@ -6350,9 +7394,20 @@ function renderAdminReplyThread(messages) {
     const time = new Date(m.timestamp).toLocaleString('en-GB', {
       day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
     });
+    const meta = parseTicketMessageMeta(m);
+    const isInternal = Boolean(m.isInternalNote || m.from === 'staff_note');
+    const isStaffMsg = m.from === 'admin' || isInternal;
+    const senderBadge = isInternal
+      ? `🔒 INTERNAL STAFF NOTE • ${sanitizeHTML(m.senderName || 'Staff')} (${m.senderRole === 'moderator' ? 'Mod' : 'Admin'})`
+      : isStaffMsg
+        ? (m.senderName ? `${sanitizeHTML(m.senderName)} (${m.senderRole === 'moderator' ? 'Moderator' : 'Admin'})` : 'Support Team')
+        : `${sanitizeHTML(m.userName || 'User')}${m.userEmail ? ` • ${sanitizeHTML(m.userEmail)}` : ''}`;
+
     return `
-      <div class="thread-message ${m.from === 'admin' ? 'admin' : 'user'}">
-        ${sanitizeHTML(m.text)}
+      <div class="thread-message ${isInternal ? 'internal-note' : (m.from === 'admin' ? 'admin' : 'user')}">
+        <div style="font-size: 0.72rem; opacity: 0.9; font-weight: 700; margin-bottom: 4px;">${senderBadge}</div>
+        ${meta.subject ? `<div style="font-size: 0.78rem; font-weight: 700; color: var(--accent-primary); margin-bottom: 4px;">Subject: ${sanitizeHTML(meta.subject)}</div>` : ''}
+        <div>${sanitizeHTML(meta.body || m.text).replace(/\n/g, '<br>')}</div>
         <span class="time">${time}</span>
       </div>
     `;
@@ -6366,41 +7421,86 @@ window.closeAdminReplyModal = () => {
   state.currentReplyUserId = null;
 };
 
-window.sendAdminReply = () => {
+window.toggleTicketResolved = () => {
+  if (!isStaff() || !state.currentReplyUserId) return;
+  const threadId = state.currentReplyUserId;
+  const thread = state.supportMessages.filter(m => getTicketThreadId(m) === threadId);
+  if (thread.length === 0) return;
+
+  const currentlyResolved = thread.some(m => m.resolved === true);
+  const nextResolved = !currentlyResolved;
+
+  thread.forEach(m => {
+    m.resolved = nextResolved;
+    syncMessageToFirebase(m);
+  });
+  localStorage.setItem('fishing_support_messages', JSON.stringify(state.supportMessages));
+  logModerationAction(
+    nextResolved ? 'Ticket Resolved' : 'Ticket Reopened',
+    `${nextResolved ? 'Marked ticket resolved' : 'Reopened ticket'} (${threadId})`,
+    threadId
+  );
+
+  openAdminReply(threadId);
+};
+
+window.sendAdminReply = (isInternalNote = false) => {
+  if (!isStaff()) return;
   const input = document.getElementById('admin-reply-input');
   const text = input.value.trim();
   if (!text || !state.currentReplyUserId) return;
 
+  const threadId = state.currentReplyUserId;
+  const thread = state.supportMessages.filter(m => getTicketThreadId(m) === threadId);
+  const registeredUser = state.allUsers.find(u => u.id === threadId);
+  const firstUserMsg = thread.find(m => m.from !== 'admin' && m.from !== 'staff_note' && !m.isInternalNote) || {};
+  const callerRole = getUserRole(state.user);
+
   const msg = {
-    id: 'msg_' + Date.now(),
-    userId: state.currentReplyUserId,
-    userName: 'Support Team',
-    userEmail: 'support@tides.ie',
+    id: (isInternalNote ? 'note_' : 'msg_') + Date.now(),
+    userId: threadId,
+    userName: isInternalNote ? 'Internal Note' : 'Support Team',
+    userEmail: registeredUser?.email || firstUserMsg.userEmail || 'support@tides.ie',
+    senderName: state.user?.name || 'Support Team',
+    senderRole: callerRole,
     text: text,
     timestamp: Date.now(),
-    from: 'admin',
+    from: isInternalNote ? 'staff_note' : 'admin',
+    isInternalNote: Boolean(isInternalNote),
     read: true,
-    readByUser: false
+    readByUser: isInternalNote ? true : false
   };
 
   // Sync to Firebase (Real-time listener handles UI and localStorage)
   syncMessageToFirebase(msg);
+  logModerationAction(
+    isInternalNote ? 'Ticket Internal Note' : 'Ticket Reply Sent',
+    `${isInternalNote ? 'Added internal note' : 'Sent reply'} on ticket ${threadId}`,
+    registeredUser?.email || firstUserMsg.userEmail || threadId
+  );
 
   input.value = '';
-  
-  if (firebaseDB && typeof sendNotification === 'function') {
-    firebaseDB.ref('users/' + state.currentReplyUserId).once('value', snap => {
+
+  if (!isInternalNote && registeredUser && firebaseDB && typeof sendNotification === 'function') {
+    firebaseDB.ref('users/' + threadId).once('value', snap => {
       if (snap.exists() && snap.val().email) {
-        sendNotification(snap.val().email, "Support Update 💬", "An admin has replied to your support ticket.");
+        sendNotification(
+          snap.val().email,
+          "Support Update 💬",
+          `A ${callerRole === 'moderator' ? 'moderator' : 'staff member'} has replied to your support ticket.`
+        );
       }
     });
   }
 };
 
-window.deleteSupportThread = (userId) => {
+window.deleteSupportThread = (threadId) => {
+  if (!isAdmin()) {
+    return alert('Only admins can permanently delete support threads.');
+  }
   if (!confirm('Are you sure you want to delete this entire message thread? This cannot be undone.')) return;
 
-  const messagesToDelete = state.supportMessages.filter(m => m.userId === userId);
+  const messagesToDelete = state.supportMessages.filter(m => getTicketThreadId(m) === threadId);
 
   messagesToDelete.forEach(m => {
     if (firebaseDB) {
@@ -6410,11 +7510,12 @@ window.deleteSupportThread = (userId) => {
   });
 
   // Local state update (though Firebase listener will handle this too)
-  state.supportMessages = state.supportMessages.filter(m => m.userId !== userId);
+  state.supportMessages = state.supportMessages.filter(m => getTicketThreadId(m) !== threadId);
   localStorage.setItem('fishing_support_messages', JSON.stringify(state.supportMessages));
+  logModerationAction('Ticket Deleted', `Deleted support thread ${threadId}`, threadId);
 
   // If we're currently replying to this user, close the modal
-  if (state.currentReplyUserId === userId) {
+  if (state.currentReplyUserId === threadId) {
     closeAdminReplyModal();
   }
 
@@ -6439,7 +7540,10 @@ window.closeSupportModal = () => {
 
 function renderUserSupportThread() {
   const threadEl = document.getElementById('support-thread');
-  const userMessages = state.supportMessages.filter(m => m.userId === state.user.id);
+  // Never show internal staff notes to users
+  const userMessages = state.supportMessages.filter(
+    m => m.userId === state.user.id && !m.isInternalNote && m.from !== 'staff_note'
+  );
 
   if (userMessages.length === 0) {
     threadEl.innerHTML = '<div class="empty-state"><p>No messages yet. Send us a message below!</p></div>';
@@ -6452,7 +7556,7 @@ function renderUserSupportThread() {
     });
     return `
       <div class="thread-message ${m.from === 'admin' ? 'admin' : 'user'}">
-        ${sanitizeHTML(m.text)}
+        ${sanitizeHTML(m.text).replace(/\n/g, '<br>')}
         <span class="time">${time}</span>
       </div>
     `;
@@ -6491,33 +7595,42 @@ window.sendSupportMessage = () => {
 // ============================================
 
 function registerUserInSystem(user) {
-  // Check if user already exists
-  const existingIndex = state.allUsers.findIndex(u => u.email === user.email);
+  // Check if user already exists (by id or email)
+  const existingIndex = state.allUsers.findIndex(u =>
+    (user.id && u.id === user.id) ||
+    (user.email && u.email && u.email.toLowerCase() === user.email.toLowerCase())
+  );
+  const existing = existingIndex !== -1 ? state.allUsers[existingIndex] : {};
+  const merged = { ...existing, ...user };
+  const role = getUserRole(merged);
 
   const userData = {
-    id: user.id || (existingIndex !== -1 ? state.allUsers[existingIndex].id : 'user_' + Date.now()),
-    name: user.name,
-    email: user.email,
-    plan: user.plan || (existingIndex !== -1 ? state.allUsers[existingIndex].plan : 'free'),
-    proExpirationDate: user.proExpirationDate || (existingIndex !== -1 ? state.allUsers[existingIndex].proExpirationDate : null),
-    bio: user.bio || (existingIndex !== -1 ? state.allUsers[existingIndex].bio : ''),
-    avatar: user.avatar || (existingIndex !== -1 ? state.allUsers[existingIndex].avatar : null),
-    totalCatches: user.totalCatches !== undefined ? user.totalCatches : (existingIndex !== -1 ? state.allUsers[existingIndex].totalCatches : null),
-    joinDate: existingIndex === -1 ? Date.now() : state.allUsers[existingIndex].joinDate,
-    active: existingIndex === -1 ? true : state.allUsers[existingIndex].active
+    ...merged,
+    id: user.id || existing.id || 'user_' + Date.now(),
+    name: user.name || existing.name || 'User',
+    email: (user.email || existing.email || '').toLowerCase(),
+    plan: user.plan || existing.plan || 'free',
+    proExpirationDate: user.proExpirationDate !== undefined ? user.proExpirationDate : (existing.proExpirationDate || null),
+    bio: user.bio !== undefined ? user.bio : (existing.bio || ''),
+    avatar: user.avatar !== undefined ? user.avatar : (existing.avatar || null),
+    totalCatches: user.totalCatches !== undefined ? user.totalCatches : (existing.totalCatches ?? null),
+    joinDate: existing.joinDate || user.joinDate || Date.now(),
+    active: existing.active !== undefined ? existing.active : (user.active !== undefined ? user.active : true),
+    role: role,
+    isAdmin: role === 'admin',
+    isModerator: role === 'moderator'
   };
 
   // Preserve password if present (don't overwrite with undefined)
   if (user.password) userData.password = user.password;
-  else if (existingIndex !== -1 && state.allUsers[existingIndex].password) {
-    userData.password = state.allUsers[existingIndex].password;
+  else if (existing.password) {
+    userData.password = existing.password;
   }
 
   if (existingIndex === -1) {
     state.allUsers.push(userData);
   } else {
-    // Update existing user data
-    state.allUsers[existingIndex] = { ...state.allUsers[existingIndex], ...userData };
+    state.allUsers[existingIndex] = userData;
   }
 
   // Sync to Firebase
@@ -6554,9 +7667,9 @@ function updateNotificationBadge() {
   const badge = document.getElementById('notification-badge');
   if (!badge) return;
 
-  // Count unread admin replies for this user
+  // Count unread admin replies for this user (exclude internal staff notes)
   const unreadCount = state.supportMessages.filter(
-    m => m.userId === state.user.id && m.from === 'admin' && !m.readByUser
+    m => m.userId === state.user.id && m.from === 'admin' && !m.isInternalNote && !m.readByUser
   ).length;
 
   if (unreadCount > 0) {
@@ -6572,9 +7685,9 @@ const originalOpenSupportModal = window.openSupportModal;
 window.openSupportModal = () => {
   if (!state.user) return openAuthModal();
 
-  // Mark all admin messages as read by user
+  // Mark all admin messages as read by user (exclude internal staff notes)
   state.supportMessages.forEach(m => {
-    if (m.userId === state.user.id && m.from === 'admin' && !m.readByUser) {
+    if (m.userId === state.user.id && m.from === 'admin' && !m.isInternalNote && !m.readByUser) {
       m.readByUser = true;
       syncMessageToFirebase(m);
     }
@@ -7068,6 +8181,11 @@ window.togglePasswordVisibility = () => {
 // Username Editor (Admin)
 // ============================================
 window.openUsernameEditor = (userId, currentUsername, userEmail) => {
+  if (!isStaff()) return;
+  const targetUser = state.allUsers.find(u => u.id === userId);
+  if (!isAdmin() && targetUser && getUserRole(targetUser) === 'admin') {
+    return alert('Moderators cannot edit admin usernames.');
+  }
   document.getElementById('username-edit-userid').value = userId;
   document.getElementById('username-edit-input').value = currentUsername;
   document.getElementById('username-edit-email').textContent = userEmail;
@@ -7079,8 +8197,14 @@ window.closeUsernameEditor = () => {
 };
 
 window.saveUsername = async () => {
+  if (!isStaff()) return;
   const userId = document.getElementById('username-edit-userid').value;
   const newUsername = document.getElementById('username-edit-input').value.trim();
+  const targetUser = state.allUsers.find(u => u.id === userId);
+
+  if (!isAdmin() && targetUser && getUserRole(targetUser) === 'admin') {
+    return alert('Moderators cannot edit admin usernames.');
+  }
 
   if (!newUsername) {
     alert('Username cannot be empty');
@@ -7093,19 +8217,24 @@ window.saveUsername = async () => {
   }
 
   try {
-    // Update username in Firebase
+    // Update both name and username in Firebase so display name updates everywhere
     await firebase.database().ref(`users/${userId}`).update({
+      name: newUsername,
       username: newUsername
     });
 
+    if (targetUser) {
+      targetUser.name = newUsername;
+      targetUser.username = newUsername;
+      localStorage.setItem('fishing_all_users', JSON.stringify(state.allUsers));
+    }
+
+    logModerationAction('Username Edited', `Changed username for ${targetUser?.email || userId} to "${newUsername}"`, targetUser?.email || userId);
     alert('Username updated successfully!');
     closeUsernameEditor();
 
-    // Reload the users table if there's a function for it
-    // If you have a loadAdminDashboard or similar function, call it here
-    // For now, just reload the page section
-    if (typeof loadAdminDashboard === 'function') {
-      loadAdminDashboard();
+    if (typeof loadUsersTable === 'function') {
+      loadUsersTable();
     }
   } catch (error) {
     console.error('Error updating username:', error);
@@ -7506,6 +8635,7 @@ const EMAIL_TEMPLATES = {
 };
 
 window.openEmailCenter = (email = null) => {
+  if (!isAdmin()) return alert('Only admins can access the Communication Center.');
   const center = document.getElementById('admin-email-center');
   if (center) {
     center.style.display = 'block';
@@ -7983,17 +9113,35 @@ window.handleSocialLogin = async function (provider) {
       const userCredential = await firebase.auth().signInWithCredential(credential);
       const user = userCredential.user;
 
-      // Map Firebase user to our internal profile system
-      const userData = {
+      // Fetch existing Firebase record first so assigned roles/badges aren't lost
+      let existingFbData = {};
+      if (firebaseDB) {
+        try {
+          const snap = await firebaseDB.ref('users/' + user.uid).once('value');
+          if (snap.exists() && snap.val()) {
+            existingFbData = snap.val();
+          }
+        } catch (e) {
+          console.warn('Could not fetch existing Google user record:', e);
+        }
+      }
+
+      // Map Firebase user to our internal profile system while preserving role/badges
+      const userData = normalizeUserRoleFields({
+        ...existingFbData,
         id: user.uid,
-        name: user.displayName || user.email.split('@')[0],
-        email: user.email,
-        photoURL: user.photoURL
-      };
+        name: existingFbData.name || user.displayName || user.email.split('@')[0],
+        email: user.email.toLowerCase(),
+        photoURL: user.photoURL,
+        plan: existingFbData.plan || 'pro',
+        betaProUser: existingFbData.betaProUser !== undefined ? existingFbData.betaProUser : true,
+        remember: true
+      });
 
       registerUserInSystem(userData);
       state.user = userData;
-      localStorage.setItem('fishing_user', JSON.stringify(userData));
+      saveLocalUserSession();
+      updateAuthUI();
 
       closeAuthModal();
       showPage('home');
@@ -8139,7 +9287,7 @@ function renderInlandDepths() {
 // Admin Blog Management
 // ============================================
 window.publishBlogPost = () => {
-  if (!state.user || !state.user.isAdmin) return alert('Only admins can publish blog posts.');
+  if (!isAdmin()) return alert('Only admins can publish blog posts.');
 
   const title = document.getElementById('admin-blog-title').value;
   const snippet = document.getElementById('admin-blog-snippet').value;
@@ -8175,7 +9323,7 @@ window.publishBlogPost = () => {
 };
 
 window.loadAdminBlogPosts = () => {
-  if (!state.user || !state.user.isAdmin) return;
+  if (!isAdmin()) return;
   const listEl = document.getElementById('admin-blog-posts-list');
   if (!listEl) return;
 
@@ -8213,7 +9361,7 @@ window.loadAdminBlogPosts = () => {
 };
 
 window.deleteBlogPost = (id) => {
-  if (!state.user || !state.user.isAdmin) return;
+  if (!isAdmin()) return;
   if (!confirm('Are you sure you want to delete this blog post?')) return;
 
   if (typeof firebaseDB !== 'undefined') {
@@ -8385,7 +9533,7 @@ function renderLogbookMarkers() {
 // Admin Badge Logic
 // ============================================
 window.adminAwardBadge = async () => {
-  if (!state.user || !state.user.isAdmin) return;
+  if (!isAdmin()) return;
   const targetId = document.getElementById('admin-badge-userid').value.trim();
   const badgeType = document.getElementById('admin-badge-type').value;
 
@@ -8424,7 +9572,7 @@ window.adminAwardBadge = async () => {
 
 
 window.removeBadgeFromList = async (userId, userName) => {
-  if (!state.user || !state.user.isAdmin) return;
+  if (!isAdmin()) return;
   const badgeType = 'Fish of the Month';
 
   if (!confirm('Are you sure you want to remove "Fish of the Month" from ' + userName + '?')) return;
@@ -8458,7 +9606,7 @@ window.removeBadgeFromList = async (userId, userName) => {
 };
 
 window.awardBadgeFromList = async (userId, userName) => {
-  if (!state.user || !state.user.isAdmin) return;
+  if (!isAdmin()) return;
   const badgeType = 'Fish of the Month';
 
   if (!confirm('Are you sure you want to award "Fish of the Month" to ' + userName + '?')) return;
@@ -8494,7 +9642,7 @@ window.awardBadgeFromList = async (userId, userName) => {
 };
 
 window.removeAmbassadorBadge = async (userId, userName) => {
-  if (!state.user || !state.user.isAdmin) return;
+  if (!isAdmin()) return;
   const badgeType = 'Ambassador';
 
   if (!confirm('Are you sure you want to remove "Ambassador" from ' + userName + '?')) return;
@@ -8528,7 +9676,7 @@ window.removeAmbassadorBadge = async (userId, userName) => {
 };
 
 window.awardAmbassadorBadge = async (userId, userName) => {
-  if (!state.user || !state.user.isAdmin) return;
+  if (!isAdmin()) return;
   const badgeType = 'Ambassador';
 
   if (!confirm('Are you sure you want to award "Ambassador" to ' + userName + '?')) return;
@@ -8590,7 +9738,7 @@ window.renderLeaderboard = () => {
 
   // Build a quick admin ID set so we can filter them out
   const adminIds = new Set(
-    (state.allUsers || []).filter(u => u.isAdmin).map(u => u.id)
+    (state.allUsers || []).filter(u => getUserRole(u) === 'admin').map(u => u.id)
   );
 
   // Calculate score: (Catches * 10) + (Likes * 2) — exclude admins
@@ -8907,6 +10055,9 @@ async function loadClubsFromFirebase() {
       allClubs = [];
     }
     renderClubs();
+    if (document.getElementById('page-admin')?.style.display === 'block' && typeof loadAdminPendingClubs === 'function') {
+      loadAdminPendingClubs();
+    }
   } catch (err) {
     console.error("Error loading clubs:", err);
   }
@@ -8923,12 +10074,26 @@ async function loadClubsFromFirebase() {
 })();
 
 // ==========================================
-// ADMIN CLUB APPROVALS
+// ADMIN CLUB APPROVALS & MOD PRE-SCREENING
 // ==========================================
+function renderClubRecommendationBanner(rec) {
+  if (!rec || !rec.decision) return '';
+  const isDeny = rec.decision === 'deny';
+  const label = isDeny ? '👎 Moderator Recommended DENY' : '👍 Moderator Recommended APPROVE';
+  const noteHtml = rec.note ? ` — "${sanitizeHTML(rec.note)}"` : '';
+  return `
+    <div class="mod-rec-banner ${isDeny ? 'deny' : ''}">
+      <strong>${label}</strong> by ${sanitizeHTML(rec.by || 'Moderator')}${noteHtml}
+    </div>
+  `;
+}
+
 window.loadAdminPendingClubs = () => {
+  if (!isStaff()) return;
+  const callerIsAdmin = isAdmin();
   const list = document.getElementById('admin-pending-clubs-list');
   const nameList = document.getElementById('admin-pending-name-changes-list');
-  
+
   if (list) {
     const pending = allClubs.filter(c => c.status === 'pending');
     if (pending.length === 0) {
@@ -8939,15 +10104,21 @@ window.loadAdminPendingClubs = () => {
           <strong style="font-size: 1.1rem; color: #ffab00;">${sanitizeHTML(c.name)}</strong><br>
           <small style="color: var(--text-muted);">📍 ${sanitizeHTML(c.location)} • 🎣 ${sanitizeHTML(c.type || 'Unknown')} • 👤 ${sanitizeHTML(c.ownerEmail)}</small><br>
           <p style="font-size: 0.9rem; margin: 10px 0;">${sanitizeHTML(c.description || 'No description')}</p>
-          <div style="display: flex; gap: 10px;">
-            <button class="btn btn-sm btn-primary" onclick="approveClub('${c.id}')">✅ Approve</button>
-            <button class="btn btn-sm btn-danger" onclick="denyClub('${c.id}')">❌ Deny</button>
+          ${renderClubRecommendationBanner(c.modRecommendation)}
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px;">
+            ${callerIsAdmin ? `
+              <button class="btn btn-sm btn-primary" onclick="approveClub('${c.id}')">✅ Approve</button>
+              <button class="btn btn-sm btn-danger" onclick="denyClub('${c.id}')">❌ Deny</button>
+            ` : `
+              <button class="btn btn-sm btn-primary" onclick="recommendClubAction('${c.id}', 'approve')">👍 Recommend Approve</button>
+              <button class="btn btn-sm btn-danger" onclick="recommendClubAction('${c.id}', 'deny')">👎 Recommend Deny</button>
+            `}
           </div>
         </div>
       `).join('');
     }
   }
-  
+
   if (nameList) {
     const nameChanges = allClubs.filter(c => c.status === 'approved' && c.pendingNameChange);
     if (nameChanges.length === 0) {
@@ -8957,17 +10128,23 @@ window.loadAdminPendingClubs = () => {
         <div style="background: rgba(0,0,0,0.2); border: 1px solid var(--border-glass); border-radius: 8px; padding: 15px; margin-bottom: 10px;">
           <strong style="font-size: 1rem; color: var(--text-main);"><span style="text-decoration: line-through; opacity: 0.7;">${sanitizeHTML(c.name)}</span> ➡️ <span style="color: #ffab00;">${sanitizeHTML(c.pendingNameChange)}</span></strong><br>
           <small style="color: var(--text-muted);">👤 Requested by ${sanitizeHTML(c.ownerEmail)}</small>
-          <div style="display: flex; gap: 10px; margin-top: 10px;">
-            <button class="btn btn-sm btn-primary" onclick="approveClubNameChange('${c.id}')">✅ Approve Change</button>
-            <button class="btn btn-sm btn-danger" onclick="denyClubNameChange('${c.id}')">❌ Deny Change</button>
+          ${renderClubRecommendationBanner(c.nameChangeModRecommendation)}
+          <div style="display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap;">
+            ${callerIsAdmin ? `
+              <button class="btn btn-sm btn-primary" onclick="approveClubNameChange('${c.id}')">✅ Approve Change</button>
+              <button class="btn btn-sm btn-danger" onclick="denyClubNameChange('${c.id}')">❌ Deny Change</button>
+            ` : `
+              <button class="btn btn-sm btn-primary" onclick="recommendClubNameChangeAction('${c.id}', 'approve')">👍 Recommend Approve</button>
+              <button class="btn btn-sm btn-danger" onclick="recommendClubNameChangeAction('${c.id}', 'deny')">👎 Recommend Deny</button>
+            `}
           </div>
         </div>
       `).join('');
     }
   }
-  
+
   const activeList = document.getElementById('admin-active-clubs-list');
-  if (activeList) {
+  if (activeList && callerIsAdmin) {
     const active = allClubs.filter(c => c.status === 'approved');
     if (active.length === 0) {
       activeList.innerHTML = '<p style="color: var(--text-muted);">No active clubs.</p>';
@@ -8988,7 +10165,69 @@ window.loadAdminPendingClubs = () => {
   }
 };
 
+window.recommendClubAction = async (id, decision) => {
+  if (!isStaff()) return;
+  const club = allClubs.find(c => c.id === id);
+  if (!club) return;
+
+  const note = prompt(`Optional pre-screening note for Admins (recommending ${decision.toUpperCase()} for "${club.name}"):`, '');
+  if (note === null) return;
+
+  const rec = {
+    decision,
+    by: state.user?.name || state.user?.email || 'Moderator',
+    byId: state.user?.id || 'unknown',
+    note: note.trim(),
+    at: Date.now()
+  };
+
+  try {
+    await firebaseDB.ref('clubs/' + id + '/modRecommendation').set(rec);
+    club.modRecommendation = rec;
+    logModerationAction('Club Pre-Screened', `Recommended ${decision.toUpperCase()} for club "${club.name}"${rec.note ? ' — ' + rec.note : ''}`, club.name);
+    if (typeof sendNotification === 'function') {
+      (state.allUsers || []).filter(u => getUserRole(u) === 'admin').forEach(adminUser => {
+        sendNotification(adminUser.id, 'Club Pre-Screened 🛡️', `${rec.by} recommended ${decision.toUpperCase()} for pending club "${club.name}".`);
+      });
+    }
+    window.loadAdminPendingClubs();
+    alert(`Recommendation (${decision.toUpperCase()}) saved for Admin review.`);
+  } catch (err) {
+    console.error('Failed to save club recommendation:', err);
+    alert('Failed to save recommendation.');
+  }
+};
+
+window.recommendClubNameChangeAction = async (id, decision) => {
+  if (!isStaff()) return;
+  const club = allClubs.find(c => c.id === id);
+  if (!club || !club.pendingNameChange) return;
+
+  const note = prompt(`Optional note for Admins (recommending ${decision.toUpperCase()} for rename to "${club.pendingNameChange}"):`, '');
+  if (note === null) return;
+
+  const rec = {
+    decision,
+    by: state.user?.name || state.user?.email || 'Moderator',
+    byId: state.user?.id || 'unknown',
+    note: note.trim(),
+    at: Date.now()
+  };
+
+  try {
+    await firebaseDB.ref('clubs/' + id + '/nameChangeModRecommendation').set(rec);
+    club.nameChangeModRecommendation = rec;
+    logModerationAction('Club Rename Pre-Screened', `Recommended ${decision.toUpperCase()} for club rename "${club.name}" -> "${club.pendingNameChange}"`, club.name);
+    window.loadAdminPendingClubs();
+    alert(`Name change recommendation (${decision.toUpperCase()}) saved for Admin review.`);
+  } catch (err) {
+    console.error('Failed to save name change recommendation:', err);
+    alert('Failed to save recommendation.');
+  }
+};
+
 window.adminDeleteClub = async (id) => {
+  if (!isAdmin()) return alert('Only admins can delete clubs.');
   const club = allClubs.find(c => c.id === id);
   if (!club) return;
   const reason = prompt('Are you sure you want to completely DELETE this active club?\\n\\nIf yes, please provide a reason for the owner (optional):');
@@ -8997,21 +10236,25 @@ window.adminDeleteClub = async (id) => {
     await firebaseDB.ref('clubs/' + id).remove();
     const reasonText = reason.trim() ? ` Reason: ${reason.trim()}` : '';
     sendNotification(club.ownerEmail, 'Club Deleted ❌', `Your club "${club.name}" was removed by an admin.${reasonText}`);
+    logModerationAction('Club Deleted', `Deleted active club "${club.name}"${reasonText}`, club.name);
     loadClubsFromFirebase();
   } catch (err) { console.error(err); }
 };
 
 window.approveClub = async (id) => {
+  if (!isAdmin()) return alert('Only admins can finalize club approvals.');
   const club = allClubs.find(c => c.id === id);
   if (!club) return;
   try {
-    await firebaseDB.ref('clubs/' + id + '/status').set('approved');
+    await firebaseDB.ref('clubs/' + id).update({ status: 'approved', modRecommendation: null });
     sendNotification(club.ownerEmail, 'Club Approved! 🎉', `Your club "${club.name}" has been approved and is now live.`);
+    logModerationAction('Club Approved', `Approved club "${club.name}"`, club.name);
     loadClubsFromFirebase();
   } catch (err) { console.error(err); }
 };
 
 window.denyClub = async (id) => {
+  if (!isAdmin()) return alert('Only admins can deny pending clubs.');
   const club = allClubs.find(c => c.id === id);
   if (!club) return;
   const reason = prompt('Are you sure you want to deny and delete this club request?\\n\\nIf yes, please provide a reason (optional):');
@@ -9020,45 +10263,58 @@ window.denyClub = async (id) => {
     await firebaseDB.ref('clubs/' + id).remove();
     const reasonText = reason.trim() ? ` Reason: ${reason.trim()}` : '';
     sendNotification(club.ownerEmail, 'Club Denied ❌', `Your club request for "${club.name}" was denied by an admin.${reasonText}`);
+    logModerationAction('Club Denied', `Denied club "${club.name}"${reasonText}`, club.name);
     loadClubsFromFirebase();
   } catch (err) { console.error(err); }
 };
 
 window.approveClubNameChange = async (id) => {
+  if (!isAdmin()) return alert('Only admins can finalize club name changes.');
   const club = allClubs.find(c => c.id === id);
   if (!club || !club.pendingNameChange) return;
+  const oldName = club.name;
+  const nextName = club.pendingNameChange;
   try {
     await firebaseDB.ref(`clubs/${id}`).update({
-      name: club.pendingNameChange,
-      pendingNameChange: null
+      name: nextName,
+      pendingNameChange: null,
+      nameChangeModRecommendation: null
     });
-    sendNotification(club.ownerEmail, 'Name Change Approved! 🎉', `Your club is now named "${club.pendingNameChange}".`);
+    sendNotification(club.ownerEmail, 'Name Change Approved! 🎉', `Your club is now named "${nextName}".`);
+    logModerationAction('Club Rename Approved', `Approved rename "${oldName}" -> "${nextName}"`, nextName);
     loadClubsFromFirebase();
   } catch (err) { console.error(err); }
 };
 
 window.denyClubNameChange = async (id) => {
+  if (!isAdmin()) return alert('Only admins can deny club name changes.');
   const club = allClubs.find(c => c.id === id);
   if (!club || !club.pendingNameChange) return;
   const reason = prompt('Are you sure you want to deny this name change request?\\n\\nIf yes, please provide a reason (optional):');
   if (reason === null) return;
   try {
     await firebaseDB.ref(`clubs/${id}`).update({
-      pendingNameChange: null
+      pendingNameChange: null,
+      nameChangeModRecommendation: null
     });
     const reasonText = reason.trim() ? ` Reason: ${reason.trim()}` : '';
     sendNotification(club.ownerEmail, 'Name Change Denied ❌', `Your request to change your club name to "${club.pendingNameChange}" was denied.${reasonText}`);
+    logModerationAction('Club Rename Denied', `Denied rename to "${club.pendingNameChange}" for "${club.name}"${reasonText}`, club.name);
     loadClubsFromFirebase();
   } catch (err) { console.error(err); }
 };
 
-// Hook into existing showPage to load admin pending clubs when admin tab is opened
+// Hook into existing showPage to load admin pending clubs when staff tab is opened
 (function patchShowPageForAdminClubs() {
   const origShowPage = window.showPage;
   window.showPage = function (pageId) {
     if (origShowPage) origShowPage(pageId);
-    if (pageId === 'admin') {
-      loadAdminPendingClubs();
+    if (pageId === 'admin' && isStaff()) {
+      if (!allClubs || allClubs.length === 0) {
+        loadClubsFromFirebase();
+      } else {
+        loadAdminPendingClubs();
+      }
     }
   };
 })();
@@ -9230,28 +10486,8 @@ setInterval(() => {
 // ADMIN SUPPORT TICKET
 // ==========================================
 window.adminOpenSupportTicket = (userId, userName) => {
-  state.currentReplyUserId = userId;
-  document.getElementById('reply-to-user').textContent = sanitizeHTML(userName);
-  
-  const threadEl = document.getElementById('admin-reply-thread');
-  const userMessages = state.supportMessages.filter(m => m.userId === userId);
-  
-  if (userMessages.length === 0) {
-    threadEl.innerHTML = '<div class="empty-state"><p>No previous messages. Start a new ticket.</p></div>';
-  } else {
-    threadEl.innerHTML = userMessages.map(m => {
-      const time = new Date(m.timestamp).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-      return `
-        <div class="thread-message ${m.from === 'admin' ? 'admin' : 'user'}">
-          ${sanitizeHTML(m.text)}
-          <span class="time">${time}</span>
-        </div>
-      `;
-    }).join('');
-    threadEl.scrollTop = threadEl.scrollHeight;
-  }
-  
-  document.getElementById('admin-reply-modal').classList.add('active');
+  if (!isStaff()) return;
+  openAdminReply(userId);
 };
 
 // ==========================================
@@ -9261,8 +10497,7 @@ let currentManageClubId = null;
 
 window.openManageClubModal = (clubId) => {
   const club = allClubs.find(c => c.id === clubId);
-  const isAdmin = state.user && state.user.isAdmin;
-  if (!club || !state.user || (club.ownerEmail !== state.user.email && !isAdmin)) return;
+  if (!club || !state.user || (club.ownerEmail !== state.user.email && !isAdmin())) return;
 
   currentManageClubId = clubId;
   document.getElementById('manage-club-title').textContent = '⚙️ Manage ' + sanitizeHTML(club.name);
@@ -9478,8 +10713,7 @@ window.switchClubTab = (tabId) => {
 function setupClubListeners(clubId) {
   const club = allClubs.find(c => c.id === clubId);
   const isOwner = club && state.user && club.ownerEmail === state.user.email;
-  const isAdmin = state.user && state.user.isAdmin;
-  const canDelete = isOwner || isAdmin;
+  const canDelete = isOwner || isStaff();
 
   // Chat / Feed
   const chatRef = firebaseDB.ref('clubs/' + clubId + '/chat');
@@ -9560,6 +10794,9 @@ window.deleteClubContent = async (type, clubId, contentId) => {
   if (!confirm("Are you sure you want to delete this?")) return;
   try {
     await firebaseDB.ref('clubs/' + clubId + '/' + type + '/' + contentId).remove();
+    if (isStaff()) {
+      logModerationAction('Club Content Deleted', `Deleted club ${type} item (${contentId}) in club ${clubId}`, clubId);
+    }
   } catch (err) {
     console.error(err);
     alert("Failed to delete.");
@@ -9799,7 +11036,7 @@ window.renderMarketplace = () => {
       (item.sellerId && state.user.id === item.sellerId) ||
       (item.sellerEmail && state.user.email === item.sellerEmail)
     );
-    const canDelete = isSeller || (state.user && state.user.isAdmin);
+    const canDelete = isSeller || isStaff();
     const isSold = item.status === 'sold';
     const isPending = item.status === 'pending';
     const statusBanner = isSold ? `<div style="position:absolute; top:10px; right:10px; background:rgba(255,50,50,0.9); color:white; padding:4px 10px; border-radius:4px; font-weight:bold; z-index:10; font-size:0.8rem; box-shadow: 0 2px 5px rgba(0,0,0,0.5);">SOLD</div>` :
@@ -9945,6 +11182,9 @@ window.deleteListing = async (id) => {
   if (!confirm("Are you sure you want to delete this listing?")) return;
   try {
     await firebaseDB.ref('marketplace/' + id).remove();
+    if (isStaff()) {
+      logModerationAction('Marketplace Listing Deleted', `Deleted marketplace listing ${id}`, id);
+    }
   } catch (err) {
     console.error("Failed to delete listing:", err);
     alert("Failed to delete listing.");

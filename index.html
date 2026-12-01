@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="style.css?v=3.5.2">
+  <link rel="stylesheet" href="style.css?v=3.5.3">
 
 
   <!-- Firebase SDK -->
@@ -1692,8 +1692,8 @@
   <main class="page" id="page-admin" style="display: none;">
     <div class="admin-container">
       <div class="admin-header">
-        <h1>🛡️ Admin Dashboard</h1>
-        <p>Manage users, view insights, and respond to support messages</p>
+        <h1 id="admin-dashboard-title">🛡️ Admin Dashboard</h1>
+        <p id="admin-dashboard-subtitle">Manage users, view insights, and respond to support messages</p>
       </div>
 
       <div class="admin-grid">
@@ -1724,7 +1724,7 @@
         </div>
 
         <!-- Site Traffic Insights -->
-        <div class="admin-card">
+        <div class="admin-card admin-only-card">
           <div class="admin-card-header">
             <h3>📈 Site Traffic</h3>
           </div>
@@ -1746,7 +1746,7 @@
         </div>
 
         <!-- Badge Management -->
-        <div class="admin-card">
+        <div class="admin-card admin-only-card">
           <div class="admin-card-header">
             <h3>🏆 Award Badges</h3>
           </div>
@@ -1769,7 +1769,7 @@
         </div>
 
         <!-- Blog Management -->
-        <div class="admin-card admin-card-full">
+        <div class="admin-card admin-card-full admin-only-card">
           <div class="admin-card-header">
             <h3>📝 Blog Management</h3>
           </div>
@@ -1803,8 +1803,8 @@
           </div>
         </div>
 
-        <!-- Club Approvals -->
-        <div class="admin-card admin-card-full">
+        <!-- Club Approvals & Moderator Pre-Screening -->
+        <div class="admin-card admin-card-full" id="club-management-card">
           <div class="admin-card-header">
             <h3>🤝 Club Management</h3>
           </div>
@@ -1819,15 +1819,17 @@
               <p style="color: var(--text-muted);">Loading pending name changes...</p>
             </div>
 
-            <h4 style="margin-top: 20px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 20px;">🛡️ All Active Clubs</h4>
-            <div id="admin-active-clubs-list">
-              <p style="color: var(--text-muted);">Loading active clubs...</p>
+            <div class="admin-only-card" id="admin-active-clubs-section">
+              <h4 style="margin-top: 20px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 20px;">🛡️ All Active Clubs</h4>
+              <div id="admin-active-clubs-list">
+                <p style="color: var(--text-muted);">Loading active clubs...</p>
+              </div>
             </div>
           </div>
         </div>
 
         <!-- Communication Center (Email) -->
-        <div class="admin-card admin-card-full" id="admin-email-center" style="display: none;">
+        <div class="admin-card admin-card-full admin-only-card" id="admin-email-center" style="display: none;">
           <div class="admin-card-header">
             <h3>📨 Communication Center</h3>
             <button class="btn btn-sm btn-outline" onclick="closeEmailCenter()">Close</button>
@@ -1895,7 +1897,7 @@
               </div>
             </div>
             <div style="display: flex; align-items: center; gap: 10px;">
-              <button class="btn btn-sm btn-primary" onclick="openEmailCenter()">📨 Global Broadcast</button>
+              <button class="btn btn-sm btn-primary" id="admin-global-broadcast-btn" onclick="openEmailCenter()">📨 Global Broadcast</button>
               <span class="badge" id="total-users-badge">0 users</span>
             </div>
           </div>
@@ -1906,7 +1908,8 @@
                   <tr>
                     <th>Name</th>
                     <th>Email</th>
-                    <th>Password</th>
+                    <th id="users-password-col-header">Password</th>
+                    <th>Role</th>
                     <th>Plan</th>
                     <th>Joined</th>
                     <th>Status</th>
@@ -1917,6 +1920,53 @@
                   <!-- Populated by JS -->
                 </tbody>
               </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Moderator Requests Queue -->
+        <div class="admin-card admin-card-full" id="mod-requests-card">
+          <div class="admin-card-header" style="flex-wrap: wrap; gap: 10px;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <h3>📋 Moderator Requests</h3>
+              <span class="badge unread" id="pending-mod-requests-badge">0 pending</span>
+            </div>
+            <div class="mod-request-filters" style="display: flex; gap: 6px;">
+              <button class="btn btn-sm btn-primary" onclick="filterModRequests('pending', this)">Pending</button>
+              <button class="btn btn-sm btn-outline" onclick="filterModRequests('resolved', this)">Resolved</button>
+              <button class="btn btn-sm btn-outline" onclick="filterModRequests('all', this)">All</button>
+            </div>
+          </div>
+          <div class="admin-card-body">
+            <div id="moderator-requests-list" class="reported-comments-list">
+              <div class="empty-state">
+                <p>No moderator requests yet</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Moderation Audit Log (Admin Only) -->
+        <div class="admin-card admin-card-full admin-only-card" id="audit-log-card">
+          <div class="admin-card-header" style="flex-wrap: wrap; gap: 10px;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <h3>📜 Moderation Audit Log</h3>
+              <span class="badge" id="audit-log-count-badge">0 actions</span>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+              <select id="audit-log-role-filter" class="admin-select" onchange="renderAuditLog()">
+                <option value="all">All Staff</option>
+                <option value="admin">Admins Only</option>
+                <option value="moderator">Moderators Only</option>
+              </select>
+              <input type="text" id="audit-log-search" class="auth-input" placeholder="Search log..." oninput="renderAuditLog()" style="max-width: 190px; padding: 6px 10px; font-size: 0.85rem;">
+            </div>
+          </div>
+          <div class="admin-card-body">
+            <div id="moderation-audit-log-list" class="audit-log-list">
+              <div class="empty-state">
+                <p>No moderation actions recorded yet</p>
+              </div>
             </div>
           </div>
         </div>
@@ -1957,7 +2007,7 @@
         </div>
 
         <!-- IFH Team Management -->
-        <div class="admin-card admin-card-full">
+        <div class="admin-card admin-card-full admin-only-card">
           <div class="admin-card-header">
             <h3>⭐ IFH Team Management</h3>
             <button class="btn btn-sm btn-primary" onclick="openTeamMemberAdminModal()">➕ Add Team Member</button>
@@ -1984,7 +2034,7 @@
         </div>
 
         <!-- Sponsor Management -->
-        <div class="admin-card admin-card-full">
+        <div class="admin-card admin-card-full admin-only-card">
           <div class="admin-card-header">
             <h3>🤝 Partner Management</h3>
             <button class="btn btn-sm btn-primary" onclick="openAddSponsorModal()">➕ Add New Partner</button>
@@ -2014,7 +2064,7 @@
         </div>
 
         <!-- Location Manager -->
-        <div class="admin-card admin-card-full">
+        <div class="admin-card admin-card-full admin-only-card">
           <div class="admin-card-header">
             <h3>📍 Location Manager</h3>
             <div class="admin-location-controls">
@@ -2227,19 +2277,99 @@
 
   <!-- Admin Reply Modal -->
   <div class="modal" id="admin-reply-modal">
-    <div class="modal-content">
+    <div class="modal-content" style="max-width: 580px;">
       <div class="modal-header">
         <h2>📩 Reply to <span id="reply-to-user">User</span></h2>
         <button class="modal-close-btn-inline" onclick="closeAdminReplyModal()">✕</button>
+      </div>
+
+      <div id="reply-ticket-meta" class="ticket-meta-bar" style="display: none;">
+        <!-- Populated dynamically with email, subject, source -->
+      </div>
+
+      <div id="reply-assignment-bar" class="ticket-assign-bar">
+        <span style="font-size: 0.8rem; color: var(--text-secondary);"><strong>Assigned:</strong> <span id="reply-assigned-label">Unassigned</span></span>
+        <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+          <select id="reply-assign-select" class="admin-select" style="font-size: 0.8rem; padding: 4px 8px;" onchange="assignSupportTicket(this.value)">
+            <option value="">-- Unassigned --</option>
+          </select>
+          <button type="button" class="btn btn-sm btn-outline" id="reply-claim-btn" onclick="claimCurrentTicket()">🙋 Claim</button>
+        </div>
       </div>
 
       <div class="support-thread" id="admin-reply-thread">
         <!-- Shows conversation history -->
       </div>
 
-      <div class="support-compose">
-        <textarea id="admin-reply-input" placeholder="Type your reply..." rows="3"></textarea>
-        <button class="btn btn-primary" onclick="sendAdminReply()">Send Reply</button>
+      <div class="support-compose" style="flex-direction: column; align-items: stretch;">
+        <textarea id="admin-reply-input" placeholder="Type your reply or internal staff note..." rows="3"></textarea>
+        <div style="display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap;">
+          <button type="button" class="btn btn-outline" id="reply-toggle-resolved-btn" onclick="toggleTicketResolved()">✅ Mark Resolved</button>
+          <a id="reply-via-email-btn" href="#" target="_blank" class="btn btn-outline" style="display: none; text-decoration: none;">📧 Email Visitor</a>
+          <button type="button" class="btn btn-outline" style="border-color: #ffab00; color: #ffab00;" onclick="sendAdminReply(true)">🔒 Add Internal Note</button>
+          <button type="button" class="btn btn-primary" onclick="sendAdminReply(false)">Send Reply</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- User Strike / Warning Modal -->
+  <div class="modal" id="strike-modal">
+    <div class="modal-content" style="max-width: 480px;">
+      <div class="modal-header">
+        <h2>⚠️ Issue Account Strike</h2>
+        <button class="modal-close-btn-inline" onclick="closeStrikeModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 10px;">
+          User: <strong id="strike-target-label" style="color: var(--text-main);"></strong>
+          <span id="strike-current-badge" class="strike-badge" style="margin-left: 8px;">0/3</span>
+        </p>
+        <div id="strike-history-list" style="margin-bottom: 12px; max-height: 120px; overflow-y: auto;"></div>
+        <div class="form-group">
+          <label for="strike-preset-reason">Quick Reason</label>
+          <select id="strike-preset-reason" class="auth-input" onchange="applyStrikePreset(this.value)" style="appearance: auto; background-color: rgba(0,0,0,0.3); color: var(--text-main);">
+            <option value="">-- Select or write custom below --</option>
+            <option value="Spam or unauthorized self-promotion">Spam or unauthorized self-promotion</option>
+            <option value="Harassment, abusive language, or disrespect">Harassment, abusive language, or disrespect</option>
+            <option value="Inappropriate or off-topic community content">Inappropriate or off-topic community content</option>
+            <option value="False reporting or misleading fishing info">False reporting or misleading fishing info</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="strike-reason-input">Strike Reason (sent to user) *</label>
+          <textarea id="strike-reason-input" class="auth-input" rows="3" placeholder="Explain the rule violation clearly..."></textarea>
+        </div>
+        <input type="hidden" id="strike-userid">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeStrikeModal()">Cancel</button>
+        <button type="button" class="btn btn-danger" onclick="submitUserStrike()">⚠️ Issue Strike</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Moderator Request Modal -->
+  <div class="modal" id="mod-request-modal">
+    <div class="modal-content" style="max-width: 460px;">
+      <div class="modal-header">
+        <h2 id="mod-request-modal-title">📋 Submit Request to Admin</h2>
+        <button class="modal-close-btn-inline" onclick="closeModRequestModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 12px;">
+          Target User: <strong id="mod-request-target-label" style="color: var(--text-main);"></strong>
+        </p>
+        <div class="form-group">
+          <label for="mod-request-reason">Reason / Notes for Admin *</label>
+          <textarea id="mod-request-reason" class="auth-input" rows="4" placeholder="Explain why this action is needed..."></textarea>
+        </div>
+        <input type="hidden" id="mod-request-userid">
+        <input type="hidden" id="mod-request-type">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModRequestModal()">Cancel</button>
+        <button type="button" class="btn btn-primary" onclick="submitModRequest()">Submit Request</button>
       </div>
     </div>
   </div>
