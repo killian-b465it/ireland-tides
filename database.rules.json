@@ -6,7 +6,7 @@
     },
     "users": {
       ".indexOn": ["email", "name", "authUid"],
-      ".read": "auth != null",
+      ".read": "auth != null || (query.orderByChild == 'email' && query.equalTo != null) || (query.orderByChild == 'name' && query.equalTo != null)",
       "$uid": {
         ".write": "auth != null"
       }

@@ -5262,16 +5262,36 @@ window.handleAuthSubmit = async () => {
     }
   }
 
-  const findRtdbUserByEmail = async (targetEmail) => {
+  let rtdbLookupPermissionDenied = false;
+  const findRtdbUserByEmail = async (targetEmail, rawEmail = '') => {
     if (!firebaseDB) return null;
     try {
       const snapshot = await firebaseDB.ref('users').orderByChild('email').equalTo(targetEmail).once('value');
-      const val = snapshot.val();
+      let val = snapshot.val();
+      if (!val && rawEmail && rawEmail !== targetEmail) {
+        const rawSnap = await firebaseDB.ref('users').orderByChild('email').equalTo(rawEmail).once('value');
+        val = rawSnap.val();
+      }
+      if (!val && firebaseAuth && firebaseAuth.currentUser) {
+        // When already authenticated via Firebase Auth, fall back to case-insensitive scan if needed
+        const allSnap = await firebaseDB.ref('users').once('value');
+        let matched = null;
+        allSnap.forEach((child) => {
+          const u = child.val();
+          if (u && u.email && String(u.email).toLowerCase() === targetEmail) {
+            matched = { userId: child.key, userData: u };
+          }
+        });
+        if (matched) return matched;
+      }
       if (!val) return null;
       const userId = Object.keys(val)[0];
       return { userId, userData: val[userId] };
     } catch (e) {
       console.warn('[Auth Flow] RTDB lookup skipped/failed:', e.message);
+      if (String(e.message || '').toLowerCase().includes('permission_denied') || String(e.code || '').toLowerCase().includes('permission_denied')) {
+        rtdbLookupPermissionDenied = true;
+      }
       return null;
     }
   };
@@ -5294,7 +5314,7 @@ window.handleAuthSubmit = async () => {
         }
 
         // 2. Look up user profile in RTDB
-        const rtdbMatch = await findRtdbUserByEmail(emailLower);
+        const rtdbMatch = await findRtdbUserByEmail(emailLower, email);
 
         if (authUser) {
           if (rtdbMatch) {
@@ -5335,6 +5355,9 @@ window.handleAuthSubmit = async () => {
         } else {
           // Hybrid fallback for legacy RTDB accounts not yet enrolled in Firebase Auth (or if Email/Password isn't enabled yet)
           if (!rtdbMatch) {
+            if (rtdbLookupPermissionDenied) {
+              return alert('Login database check was blocked by Firebase rules. Please update database.rules.json to allow email query lookups for legacy accounts.');
+            }
             if (isAdminEmail) {
               return alert('Admin account not found or invalid credentials. Ensure the admin account exists in Firebase Authentication (or sign in with Google).');
             }
@@ -5357,7 +5380,13 @@ window.handleAuthSubmit = async () => {
 
           let enrolledUid = userData.authUid || null;
           // Auto-enroll legacy user into Firebase Auth if Email/Password is enabled and user didn't exist in Auth
-          if (firebaseAuth && authError && authError.code === 'auth/user-not-found' && typeof firebaseAuth.createUserWithEmailAndPassword === 'function') {
+          // Note: Firebase projects with Email Enumeration Protection return auth/invalid-credential instead of auth/user-not-found
+          if (
+            firebaseAuth &&
+            authError &&
+            (authError.code === 'auth/user-not-found' || authError.code === 'auth/invalid-credential') &&
+            typeof firebaseAuth.createUserWithEmailAndPassword === 'function'
+          ) {
             try {
               const enrollCred = await firebaseAuth.createUserWithEmailAndPassword(emailLower, password);
               enrolledUid = enrollCred.user?.uid || enrolledUid;
@@ -5379,7 +5408,7 @@ window.handleAuthSubmit = async () => {
         // SIGNUP
         if (!username) return alert('Please enter a username.');
 
-        const existingMatch = await findRtdbUserByEmail(emailLower);
+        const existingMatch = await findRtdbUserByEmail(emailLower, email);
         if (existingMatch) {
           return alert('An account with this email already exists. Please login instead!');
         }
