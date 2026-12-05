@@ -6741,7 +6741,7 @@ window.upgradeToPremium = () => {
 // Mandatory Legal Consent Logic
 // ============================================
 window.checkLegalConsent = () => {
-  const legalAccepted = localStorage.getItem('legal_accepted_v1');
+  const legalAccepted = localStorage.getItem('legal_accepted_v4');
   const overlay = document.getElementById('legal-consent-overlay');
 
   if (!legalAccepted) {
@@ -6771,6 +6771,7 @@ window.acceptLegal = () => {
   const privacyChecked = document.getElementById('check-privacy').checked;
 
   if (termsChecked && privacyChecked) {
+    localStorage.setItem('legal_accepted_v4', 'true');
     localStorage.setItem('legal_accepted_v1', 'true');
     const overlay = document.getElementById('legal-consent-overlay');
     if (overlay) {

@@ -5,21 +5,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description"
-    content="Read the Privacy Policy for Irish Fishing Hub to understand how we collect and protect your data.">
+    content="Read the Privacy Policy for Irish Fishing Hub to understand how we collect, use, and protect your data.">
   <title>Privacy Policy - Irish Fishing Hub</title>
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=4.1.0">
-  <link rel="stylesheet" href="theme-v4.css?v=4.1.0">
-  <script src="theme-toggle.js?v=4.1.0"></script>
+  <link rel="stylesheet" href="style.css?v=4.4.0">
+  <link rel="stylesheet" href="theme-v4.css?v=4.4.0">
+  <script src="theme-toggle.js?v=4.4.0"></script>
   <style>
     .content-card {
       padding: 3rem;
       margin-top: 100px;
-      
       border-radius: var(--radius-lg);
-      
     }
 
     h1 {
@@ -31,7 +29,7 @@
     li {
       margin-bottom: 12px;
       color: var(--text-secondary);
-      line-height: 1.6;
+      line-height: 1.65;
     }
 
     h2 {
@@ -42,17 +40,23 @@
     }
 
     h3 {
-      margin-top: 25px;
+      margin-top: 26px;
       margin-bottom: 10px;
       color: var(--accent-primary);
       font-size: 1.2rem;
     }
 
     h4 {
-      margin-top: 20px;
+      margin-top: 18px;
       margin-bottom: 8px;
-      color: #fff;
+      color: var(--text-primary);
       font-size: 1.05rem;
+    }
+
+    @media (max-width: 640px) {
+      .content-card {
+        padding: 1.5rem;
+      }
     }
   </style>
 </head>
@@ -73,88 +77,121 @@
   </nav>
 
   <main
-    style="max-width: 800px; margin: 0 auto; padding: 0 20px; min-height: calc(100vh - 100px); padding-bottom: 50px;">
+    style="max-width: 820px; margin: 0 auto; padding: 0 20px; min-height: calc(100vh - 100px); padding-bottom: 60px;">
     <div class="content-card">
       <h1>Privacy Policy</h1>
-      <p><strong>Last Updated: August 23, 2026 (Version 3.0)</strong></p>
+      <p><strong>Last Updated: December 5, 2026 (Version 4.0)</strong></p>
 
       <p>At Irish Fishing Hub, we are committed to protecting your privacy and ensuring the security of your personal
-        data. This Privacy Policy outlines how we collect, use, and safeguard your information when you access our
-        application and website.</p>
+        data. This Privacy Policy explains how we collect, use, store, and safeguard your information when you access
+        our website (<a href="https://irishfishinghub.com/">irishfishinghub.com</a>), Android mobile app, APIs, and
+        community services.</p>
 
-      <h3>1. Introduction & Scope</h3>
-      <p>The Irish Fishing Hub ("we", "our", or "us") is deeply committed to protecting your privacy. This
-        comprehensive Privacy Policy defines exactly how we collect, process, share, and retain your data when you
-        interact with our web application, mobile views, APIs, and associated services (including the Community Feed).</p>
+      <h3>1. Introduction &amp; Scope</h3>
+      <p>Irish Fishing Hub ("we", "our", or "us") provides live coastal tide data, weather and swell forecasts, 5-day
+        fishing window planning, species and rig guides, aggregated UK &amp; Ireland fishing news, angler clubs,
+        community catch feeds, and a peer-to-peer tackle marketplace. This Privacy Policy applies to all visitors,
+        registered members, and mobile app users.</p>
 
-      <h3>2. Explicit Data Collection & Usage</h3>
+      <h3>2. Data We Collect &amp; How We Use It</h3>
 
-      <h4>2.1 Mandatory Authentication & Profiling Data</h4>
-      <p><strong>Data Points:</strong> Email address, cryptographically hashed passwords, usernames, and profile
-        avatars.</p>
-      <p><strong>Purpose & Justification:</strong> Required to establish your unique identity, issue JSON Web Tokens
-        (JWT) for secure session management, provision access to Pro-tier features, and allow cross-device
-        synchronization.</p>
-      <p><strong>Storage Vendor:</strong> Google Firebase Authentication. Data is encrypted at rest and in transit.</p>
+      <h4>2.1 Account Authentication, Email Verification &amp; Profile Preferences</h4>
+      <p><strong>Data Points:</strong> Email address, email verification status, cryptographically protected login
+        credentials, display name/username, profile avatar, Personal Bests, and synced Favourite Marks (pinned tide
+        stations).</p>
+      <p><strong>Purpose &amp; Justification:</strong> Required to create and secure your account, verify your email
+        address, support password resets or email change requests, enable posting in Community/Marketplace/Clubs, and
+        sync your saved marks and stats across devices.</p>
+      <p><strong>Storage Vendor:</strong> Google Firebase Authentication and Firebase Realtime Database, encrypted in
+        transit (HTTPS/TLS) and at rest.</p>
 
-      <h4>2.2 User-Generated Content, Clubs, & Marketplace</h4>
-      <p><strong>Data Points:</strong> Catch photos, text logs, declared species, bait details, timestamps, reported
-        weights, user interactions (likes, reports), club details, and marketplace listing data (titles, prices, photos).</p>
-      <p><strong>Purpose & Justification:</strong> This data forms the core of the Community Feed, Clubs, and Marketplace. By uploading it,
-        you explicitly consent to its public display across the application.</p>
-      <p><strong>Exposed Metadata:</strong> When you upload photos to the community feed, Exif data (camera details,
-        embedded GPS) is computationally stripped on the client-side before upload to Firebase Storage to protect your
-        exact "secret" fishing spots unless you manually declare the location.</p>
+      <h4>2.2 Optional Device Location (GPS — "Nearest to Me")</h4>
+      <p><strong>Data Points:</strong> Temporary latitude and longitude provided by your browser or Android device only
+        when you explicitly tap <em>Nearest to Me</em> or <em>Use My Location</em>.</p>
+      <p><strong>Client-Side Only:</strong> Your live GPS coordinates are processed strictly locally on your device to
+        calculate the distance to our coastal tide stations and jump to the closest mark. We do <strong>not</strong>
+        store, log, track, or share your real-time GPS location on our servers or with other users.</p>
 
-      <h4>2.3 Private Messaging & Notifications</h4>
-      <p><strong>Data Points:</strong> Direct message contents sent via the Marketplace, system notifications, sender IDs, and read statuses.</p>
-      <p><strong>Purpose & Justification:</strong> To facilitate peer-to-peer communication for marketplace listings and provide important account alerts.</p>
-      <p><strong>Security Isolation:</strong> Messages are routed exclusively using anonymous cryptographic User IDs. Email addresses are strictly hidden from direct messaging interfaces to ensure user privacy and GDPR compliance. While messages are considered private between participants, they are stored unencrypted in our database and may be reviewed by administrators solely if reported for severe Terms of Service violations.</p>
+      <h4>2.3 Local Browser Storage &amp; Display Settings</h4>
+      <p><strong>Data Points:</strong> Appearance mode (Deep Atlantic Dark / Sunlight Light), Colour-Blind Friendly
+        mode, preferred region (Ireland / UK), guest Favourite Marks, and legal consent acknowledgement.</p>
+      <p><strong>Purpose &amp; Justification:</strong> Stored locally in your browser's <code>localStorage</code> and
+        <code>sessionStorage</code> so your preferences persist between visits without requiring an account.</p>
 
-      <h4>2.4 Financial & Payment Ledger Data</h4>
-      <p><strong>Data Points:</strong> Billing email, active subscription status, payment history identifiers.</p>
-      <p><strong>Purpose & Justification:</strong> To manage Pro subscriptions.</p>
-      <p><strong>Security Isolation:</strong> We do NOT collect, store, or transmit your credit card numbers, CVV, or
-        bank details. All financial transactions are handed off entirely to Stripe Inc. via highly secure iframe
-        segregation. Their privacy standards apply to the financial data.</p>
+      <h4>2.4 User-Generated Content, Clubs &amp; Marketplace</h4>
+      <p><strong>Data Points:</strong> Catch photos, catch logs, declared species, bait details, weights, timestamps,
+        likes, comments, club posts/events, partner/sponsor submissions, and Marketplace listings (titles, descriptions,
+        prices, photos).</p>
+      <p><strong>Purpose &amp; Justification:</strong> Enables core community, club, and marketplace features. Content
+        you publish publicly is visible to other users of the Service.</p>
+      <p><strong>EXIF Metadata Stripping:</strong> Catch photos uploaded to the platform are processed and compressed
+        client-side so embedded camera EXIF/GPS metadata is stripped before upload, protecting your exact fishing marks
+        unless you choose to name them.</p>
 
-      <h4>2.5 Telemetry, Analytics & Advertising Profiles</h4>
-      <p><strong>Data Points:</strong> IP addresses, browser user-agent strings, device viewport sizing, operating
-        system versions, and page navigation flows.</p>
-      <p><strong>Purpose & Justification:</strong> This telemetry is utilized inherently by secure web servers to
-        return data. It is also utilized by analytics and Google AdSense to classify application health and serve
-        personalized advertising banners.</p>
+      <h4>2.5 Direct Messaging, Support Tickets &amp; Notifications</h4>
+      <p><strong>Data Points:</strong> Marketplace direct messages, account/support tickets submitted from your profile
+        or Contact page, system notifications, sender IDs, and read statuses.</p>
+      <p><strong>Privacy Isolation:</strong> Direct Marketplace messages are routed using internal User IDs so your
+        email address is never exposed to other chat participants. Messages and support requests are stored in Firebase
+        and may be reviewed by administrators only to respond to your support request or investigate reported Terms of
+        Service violations.</p>
 
-      <h3>3. Third-Party Data Processors & Sub-processors</h3>
-      <p>We leverage industry-standard third-party sub-processors to run the service. We hold them to strict data
-        protection standards:</p>
+      <h4>2.6 Free Access &amp; Payment Data</h4>
+      <p><strong>Free Service:</strong> Core and Pro features on Irish Fishing Hub are currently provided free of
+        charge. If you make an optional supporter contribution or have a historical subscription record, payment details
+        are processed exclusively by Stripe Inc. (PCI-DSS compliant). We never collect, see, or store credit card
+        numbers, CVV codes, or bank account details.</p>
+
+      <h4>2.7 Telemetry, Analytics &amp; Advertising (Web &amp; Mobile)</h4>
+      <p><strong>Data Points:</strong> IP addresses, browser user-agent strings, device viewport/OS metadata, page visits,
+        and advertising identifiers.</p>
+      <p><strong>Purpose &amp; Justification:</strong> Used to operate and protect our servers, monitor reliability, and
+        display advertisements via Google AdSense (web) and Google AdMob (Android app). You can manage or opt out of
+        personalized ads via Google's <a href="https://www.google.com/settings/ads" target="_blank"
+          rel="noopener noreferrer">Ads Settings</a> or your Android device's Privacy &amp; Ads settings.</p>
+
+      <h3>3. Third-Party Processors, APIs &amp; External Links</h3>
+      <p>We work with trusted third-party infrastructure and data providers:</p>
       <ul style="margin-left:20px;">
-        <li><strong>Google Cloud & Firebase:</strong> For real-time NoSQL database hosting, asset storage, and
-          authentication.</li>
-        <li><strong>Stripe:</strong> For PCI-DSS compliant payment processing.</li>
-        <li><strong>Google AdSense:</strong> Advertising network. Third party vendors, including Google, use tracking
-          cookies to serve ads based on a user's prior web history. You may opt out of personalized advertising by
-          visiting Google's <a href="https://www.google.com/settings/ads" target="_blank">Ads Settings</a>.</li>
+        <li><strong>Google Cloud &amp; Firebase:</strong> Authentication, Realtime Database, and cloud storage.</li>
+        <li><strong>Vercel:</strong> Web application hosting and serverless API delivery (including weather &amp; news
+          proxies).</li>
+        <li><strong>Marine, Tide &amp; Weather APIs:</strong> Irish Marine Institute, Open-Meteo (Weather &amp; Marine
+          Swell), MET Norway, and wttr.in (receiving only station coordinates, not your personal identity).</li>
+        <li><strong>External Fishing News Publishers:</strong> Our Fishing News page aggregates public headlines and
+          short summaries from independent UK &amp; Ireland angling organisations and publishers. Clicking "Read at
+          Source" opens that publisher's external website, which is governed by their own privacy policy.</li>
+        <li><strong>Google AdSense &amp; Google AdMob:</strong> Web and mobile advertising networks.</li>
+        <li><strong>Stripe Inc.:</strong> Optional supporter contributions and legacy billing records.</li>
       </ul>
 
-      <h3>4. Legal Compliance, GDPR & Data Rights</h3>
-      <p>If you reside within the European Economic Area (EEA), your data is handled in strict accordance with the
-        General Data Protection Regulation (GDPR). You possess the following non-negotiable rights:</p>
+      <h3>4. GDPR, EEA/UK Data Rights &amp; Data Retention</h3>
+      <p>If you reside in Ireland, the European Economic Area (EEA), or the United Kingdom, your personal data is
+        processed in accordance with the General Data Protection Regulation (GDPR) and the Irish Data Protection Act
+        2018. You have the right to:</p>
       <ul style="margin-left:20px;">
-        <li><strong>Right to be Forgotten:</strong> You may request to delete your account via the email provided or
-          the support menu on your profile <menu>. This
-            executes a cascading deletion script that physically wipes your profile, public community posts, uploaded
-            bucket images, and authentication tokens from our active database within 24 hours.</li>
-        <li><strong>Right to Access:</strong> You may request a raw JSON export of all associated user data held in
-          the Firebase Realtime Database.</li>
-        <li><strong>Right to Restrict Processing:</strong> You may opt out of data processing by terminating your
+        <li><strong>Right to Erasure ("Right to be Forgotten"):</strong> Request permanent deletion of your account and
+          associated posts via your Profile support menu or by emailing <a
+            href="mailto:irishfishinghub@gmail.com">irishfishinghub@gmail.com</a>. Verified deletion requests are
+          completed within 24–48 hours.</li>
+        <li><strong>Right of Access:</strong> Request an export of the personal data we hold associated with your
           account.</li>
+        <li><strong>Right to Rectification:</strong> Update your profile details or request an email/password update
+          from Profile → Account Security.</li>
+        <li><strong>Right to Restrict Processing &amp; Withdraw Consent:</strong> Disable optional permissions (such as
+          browser GPS or personalized ads) at any time, or close your account.</li>
       </ul>
 
-      <h3>5. Law Enforcement & Mandatory Disclosure</h3>
-      <p>We are governed by the laws of the Republic of Ireland. We will disclose your user data, without your prior
-        consent, if compelled to do so by a valid subpoena, court order, or warrant issued by An Garda Síochána or
-        relevant international authorities investigating illegal activities or immediate threats to public safety.</p>
+      <h3>5. Children's Privacy</h3>
+      <p>Irish Fishing Hub is intended for users aged 18 and over, or younger anglers using the Service with parent or
+        guardian consent. If you believe a child has submitted personal data without appropriate consent, contact us
+        immediately so we can remove it.</p>
+
+      <h3>6. Law Enforcement, Governing Law &amp; Contact</h3>
+      <p>This Privacy Policy is governed by the laws of the Republic of Ireland. We may disclose user information where
+        strictly required by law, court order, or valid legal request from An Garda Síochána or competent authorities.</p>
+      <p>For any privacy questions, GDPR requests, or account inquiries, contact us at <a
+          href="mailto:irishfishinghub@gmail.com">irishfishinghub@gmail.com</a>.</p>
     </div>
   </main>
 </body>
