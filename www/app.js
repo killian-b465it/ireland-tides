@@ -847,7 +847,7 @@ window.ensureAdminModuleLoaded = () => {
   if (_adminModulePromise) return _adminModulePromise;
   _adminModulePromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'admin.js?v=4.2.0';
+    script.src = 'admin.js?v=4.3.0';
     script.onload = () => resolve();
     script.onerror = (err) => {
       _adminModulePromise = null;
@@ -1203,6 +1203,8 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(updateClock, 1000);
     initMap();
     loadStationList();
+    renderFavouriteStations();
+    selectRigGuide('cod-whiting');
     // Delay to ensure DOM elements are ready before syncing live data
     setTimeout(() => fetchAllLiveStationData(), 500);
     startAutoUpdate();
@@ -1228,6 +1230,9 @@ document.addEventListener('DOMContentLoaded', () => {
         state.user = normalizeUserRoleFields({ ...state.user, ...fbUser, id: state.user.id });
         saveLocalUserSession();
         updateAuthUI();
+        try {
+          syncFavouritesAfterUserLoad();
+        } catch (e) {}
       }
       syncUserToFirebase(state.user);
     });
@@ -1864,6 +1869,8 @@ function selectStation(station) {
   fetchSwellData(station);
   fetchNearbyShops(station);
   renderSolunarCard();
+  renderBestFishingWindows(station);
+  renderFavouriteStations();
 }
 
 // Fetch and display nearby fishing shops based on station region
@@ -1955,7 +1962,7 @@ function findNearestLiveStation(inputStation) {
 
 
 function showTideCards() {
-  const cards = ['tide-card', 'weather-card', 'swell-card', 'solunar-card', 'shops-card', 'tide-times-card', 'chart-card'];
+  const cards = ['tide-card', 'best-windows-card', 'weather-card', 'swell-card', 'solunar-card', 'shops-card', 'tide-times-card', 'chart-card'];
   cards.forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = 'block';
@@ -1966,6 +1973,7 @@ function loadStationList() {
   const container = document.getElementById('station-list');
   const stationsByRegion = {};
   const now = new Date();
+  const favIds = new Set(getFavouriteStationIds());
 
   CONFIG.stations.filter(s => s.country === state.currentRegion).forEach(station => {
     const region = station.region || 'Other';
@@ -1987,12 +1995,15 @@ function loadStationList() {
           ${stations.map(station => {
       const { level, direction } = calculateTideLevel(now, station);
       const arrow = direction === 'rising' ? '↑' : direction === 'falling' ? '↓' : '';
+      const isFav = favIds.has(station.id);
+      const safeId = String(station.id).replace(/'/g, "\\'");
       // LIVE badge will be added dynamically when API data is received
       return `
-              <div class="station-item" data-station="${station.id}" data-station-index="${CONFIG.stations.indexOf(station)}">
+              <div class="station-item ${state.selectedStation && state.selectedStation.id === station.id ? 'active' : ''}" data-station="${station.id}" data-station-index="${CONFIG.stations.indexOf(station)}">
                 <div class="station-indicator ${station.status === 'offline' ? 'offline' : ''}"></div>
                 <span class="station-name">${station.name}<span id="live-badge-${station.id}"></span></span>
                 <span class="station-level" id="level-${station.id}">${level.toFixed(1)}m ${arrow}</span>
+                <button type="button" class="station-star-btn ${isFav ? 'is-fav' : ''}" data-fav-station="${station.id}" title="${isFav ? 'Remove from Favourites' : 'Pin to Favourites'}" aria-label="${isFav ? 'Remove from Favourites' : 'Pin to Favourites'}" onclick="toggleFavouriteStation('${safeId}', event)">${isFav ? '★' : '☆'}</button>
               </div>
             `;
     }).join('')}
@@ -2001,15 +2012,18 @@ function loadStationList() {
       `;
   }).join('');
 
-  container.addEventListener('click', (e) => {
-    const stationItem = e.target.closest('.station-item');
-    if (stationItem) {
-      const idx = parseInt(stationItem.dataset.stationIndex, 10);
-      if (!isNaN(idx) && CONFIG.stations[idx]) selectStation(CONFIG.stations[idx]);
-    }
-  });
-
-  setInterval(updateAllStationLevels, 60000);
+  if (!container.dataset.listenerBound) {
+    container.addEventListener('click', (e) => {
+      if (e.target.closest('.station-star-btn')) return;
+      const stationItem = e.target.closest('.station-item');
+      if (stationItem) {
+        const idx = parseInt(stationItem.dataset.stationIndex, 10);
+        if (!isNaN(idx) && CONFIG.stations[idx]) selectStation(CONFIG.stations[idx]);
+      }
+    });
+    container.dataset.listenerBound = 'true';
+    setInterval(updateAllStationLevels, 60000);
+  }
   renderLiveHotspotsPanel();
 }
 
@@ -2058,6 +2072,7 @@ function updateAllStationLevels() {
       levelEl.textContent = `${level.toFixed(1)}m ${arrow}`;
     }
   });
+  renderFavouriteStations();
 }
 
 // Fetch real tide data for all live stations and sync sidebar
@@ -2127,6 +2142,7 @@ async function fetchAllLiveStationData() {
     });
 
     console.log(`All live station data synced to sidebar (${updatedCount} stations updated)`);
+    renderFavouriteStations();
   } catch (err) {
     console.error('Failed to fetch all station data:', err);
   }
@@ -2150,8 +2166,17 @@ function updateLocationInfo(station) {
       `;
   }
 
+  const isFav = getFavouriteStationIds().includes(station.id);
+  const safeId = String(station.id).replace(/'/g, "\\'");
+
   container.innerHTML = `
-    <h2 class="location-name">${station.name}</h2>
+    <div class="location-header-row">
+      <h2 class="location-name">${station.name}</h2>
+      <button type="button" class="location-fav-btn ${isFav ? 'is-fav' : ''}" data-fav-station="${station.id}" onclick="toggleFavouriteStation('${safeId}', event)" title="${isFav ? 'Remove from Favourite Marks' : 'Save to Favourite Marks'}">
+        <span class="fav-star-glyph">${isFav ? '★' : '☆'}</span>
+        <span>${isFav ? 'Saved' : 'Save'}</span>
+      </button>
+    </div>
     <div class="location-coords">${station.lat.toFixed(4)}°N, ${Math.abs(station.lon).toFixed(4)}°W</div>
     ${maintHtml}
     `;
@@ -2729,6 +2754,7 @@ async function fetchWeatherData(station) {
     renderForecastView();
     renderSolunarCard();
     updateFishingConditions(station);
+    renderBestFishingWindows(station);
 
   } catch (err) {
     const isTimeout = err.name === 'AbortError';
@@ -2886,6 +2912,7 @@ async function fetchSwellData(station) {
     state.currentSwellData = data.hourly;
     displaySwellData(data);
     updateFishingConditions(station);
+    renderBestFishingWindows(station);
   } catch (err) {
     console.warn(`Swell fetch failed for ${station.id}:`, err);
     container.innerHTML = `
@@ -9381,4 +9408,510 @@ window.submitClubEvent = async () => {
     console.error("Firebase write failed:", err);
     alert("Failed to create event. If this persists, there may be a permissions issue.");
   }
+};
+
+
+// ============================================
+// v4.3.0 — Favourite Marks / Tide Stations
+// ============================================
+const FAV_STATIONS_STORAGE_KEY = 'ifh_fav_stations';
+
+function getFavouriteStationIds() {
+  const validIds = new Set(CONFIG.stations.map(s => s.id));
+  const merged = [];
+  const addId = (id) => {
+    if (typeof id === 'string' && validIds.has(id) && !merged.includes(id)) {
+      merged.push(id);
+    }
+  };
+
+  try {
+    const raw = localStorage.getItem(FAV_STATIONS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) parsed.forEach(addId);
+    }
+  } catch (e) {}
+
+  if (state.user && Array.isArray(state.user.favouriteStations)) {
+    state.user.favouriteStations.forEach(addId);
+  }
+  return merged;
+}
+
+function saveFavouriteStationIds(ids) {
+  const clean = Array.from(new Set(ids)).slice(0, 12);
+  try {
+    localStorage.setItem(FAV_STATIONS_STORAGE_KEY, JSON.stringify(clean));
+  } catch (e) {}
+
+  if (state.user) {
+    state.user.favouriteStations = clean;
+    persistUserData(true);
+  }
+  return clean;
+}
+
+function syncFavouritesAfterUserLoad() {
+  const merged = getFavouriteStationIds();
+  try {
+    localStorage.setItem(FAV_STATIONS_STORAGE_KEY, JSON.stringify(merged));
+  } catch (e) {}
+  if (state.user) {
+    state.user.favouriteStations = merged;
+  }
+  renderFavouriteStations();
+  syncStationStarButtons();
+}
+
+function syncStationStarButtons() {
+  const favSet = new Set(getFavouriteStationIds());
+  document.querySelectorAll('.station-star-btn[data-fav-station]').forEach(btn => {
+    const id = btn.getAttribute('data-fav-station');
+    const isFav = favSet.has(id);
+    btn.classList.toggle('is-fav', isFav);
+    btn.textContent = isFav ? '★' : '☆';
+    btn.title = isFav ? 'Remove from Favourites' : 'Pin to Favourites';
+    btn.setAttribute('aria-label', btn.title);
+  });
+
+  document.querySelectorAll('.location-fav-btn[data-fav-station]').forEach(btn => {
+    const id = btn.getAttribute('data-fav-station');
+    const isFav = favSet.has(id);
+    btn.classList.toggle('is-fav', isFav);
+    btn.title = isFav ? 'Remove from Favourite Marks' : 'Save to Favourite Marks';
+    btn.innerHTML = `<span class="fav-star-glyph">${isFav ? '★' : '☆'}</span><span>${isFav ? 'Saved' : 'Save'}</span>`;
+  });
+}
+
+window.toggleFavouriteStation = (stationId, evt) => {
+  if (evt) {
+    evt.stopPropagation();
+    evt.preventDefault();
+  }
+  const station = CONFIG.stations.find(s => s.id === stationId);
+  if (!station) return;
+
+  const current = getFavouriteStationIds();
+  const exists = current.includes(stationId);
+  const next = exists ? current.filter(id => id !== stationId) : [stationId, ...current];
+  saveFavouriteStationIds(next);
+  renderFavouriteStations();
+  syncStationStarButtons();
+};
+
+window.selectStationById = (stationId) => {
+  const station = CONFIG.stations.find(s => s.id === stationId);
+  if (!station) return;
+
+  if (station.country && station.country !== state.currentRegion && typeof window.setRegion === 'function') {
+    window.setRegion(station.country);
+  }
+  selectStation(station);
+};
+
+function renderFavouriteStations() {
+  const listEl = document.getElementById('favourites-list');
+  const countEl = document.getElementById('favourites-count');
+  if (!listEl) return;
+
+  const favIds = getFavouriteStationIds();
+  if (countEl) {
+    countEl.textContent = `${favIds.length} saved`;
+  }
+
+  if (favIds.length === 0) {
+    listEl.innerHTML = `
+      <div class="fav-empty-hint">
+        Tap <strong>☆</strong> on any tide station to pin your favourite marks here for 1-tap checks.
+      </div>`;
+    return;
+  }
+
+  const now = new Date();
+  listEl.innerHTML = favIds.map(id => {
+    const station = CONFIG.stations.find(s => s.id === id);
+    if (!station) return '';
+
+    let levelStr = '';
+    const liveData = state.tideData[station.id];
+    if (liveData && liveData.length > 0) {
+      const latest = liveData[liveData.length - 1][2];
+      let arrow = '';
+      if (liveData.length >= 2 && liveData[liveData.length - 2][2] != null && latest != null) {
+        arrow = latest > liveData[liveData.length - 2][2] ? '↑' : latest < liveData[liveData.length - 2][2] ? '↓' : '';
+      }
+      if (latest != null) levelStr = `${Number(latest).toFixed(1)}m ${arrow}`;
+    }
+    if (!levelStr) {
+      const calc = calculateTideLevel(now, station);
+      const arrow = calc.direction === 'rising' ? '↑' : calc.direction === 'falling' ? '↓' : '';
+      levelStr = `${calc.level.toFixed(1)}m ${arrow}`;
+    }
+
+    const isActive = state.selectedStation && state.selectedStation.id === station.id;
+    const flag = station.country === 'UK' ? '🇬🇧' : '🇮🇪';
+    const safeId = String(station.id).replace(/'/g, "\\'");
+
+    return `
+      <div class="fav-station-chip ${isActive ? 'active' : ''}" onclick="selectStationById('${safeId}')">
+        <div class="fav-chip-main">
+          <span class="fav-chip-flag">${flag}</span>
+          <span class="fav-chip-name">${station.name}</span>
+        </div>
+        <div class="fav-chip-right">
+          <span class="fav-chip-level">${levelStr}</span>
+          <button type="button" class="fav-chip-remove" title="Remove favourite" aria-label="Remove ${station.name} from favourites" onclick="toggleFavouriteStation('${safeId}', event)">✕</button>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+// ============================================
+// v4.3.0 — Best Fishing Windows (Next 5 Days)
+// ============================================
+window.jumpToForecastDay = (dayOffset) => {
+  const clamped = Math.max(0, Math.min(7, Number(dayOffset) || 0));
+  state.forecastOffset = clamped;
+  updateForecastHeaders();
+  if (state.currentWeatherDaily) {
+    renderForecastView();
+  }
+  displayTideTimes([]);
+  renderSolunarCard();
+
+  const target = document.getElementById('tide-times-card') || document.getElementById('weather-card');
+  if (target) {
+    target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+};
+
+function renderBestFishingWindows(station) {
+  const card = document.getElementById('best-windows-card');
+  const display = document.getElementById('best-windows-display');
+  if (!card || !display || !station) return;
+
+  card.style.display = 'block';
+
+  const now = new Date();
+  const daily = state.currentWeatherDaily;
+  const candidates = [];
+
+  for (let dayOffset = 0; dayOffset < 5; dayOffset++) {
+    const baseDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, 12, 0, 0, 0);
+
+    // Determine dawn/dusk hours from daily sunrise/sunset or SunCalc
+    let dawnHour = 7.0;
+    let duskHour = 17.5;
+    if (daily && daily.sunrise && daily.sunrise[dayOffset] && daily.sunset && daily.sunset[dayOffset]) {
+      const sr = new Date(daily.sunrise[dayOffset]);
+      const ss = new Date(daily.sunset[dayOffset]);
+      if (!isNaN(sr.getTime())) dawnHour = Math.max(4.5, Math.min(9.5, sr.getHours() + sr.getMinutes() / 60 + 0.5));
+      if (!isNaN(ss.getTime())) duskHour = Math.max(15.0, Math.min(22.0, ss.getHours() + ss.getMinutes() / 60 - 0.5));
+    } else if (typeof SunCalc !== 'undefined' && SunCalc.getTimes) {
+      try {
+        const times = SunCalc.getTimes(baseDate, station.lat, station.lon);
+        if (times.sunrise && !isNaN(times.sunrise.getTime())) {
+          dawnHour = times.sunrise.getHours() + times.sunrise.getMinutes() / 60 + 0.5;
+        }
+        if (times.sunset && !isNaN(times.sunset.getTime())) {
+          duskHour = times.sunset.getHours() + times.sunset.getMinutes() / 60 - 0.5;
+        }
+      } catch (e) {}
+    }
+
+    const slots = [
+      { key: 'dawn', label: 'Dawn', icon: '🌅', hour: dawnHour, twilightBonus: 9 },
+      { key: 'midday', label: 'Midday', icon: '☀️', hour: 12.5, twilightBonus: 2 },
+      { key: 'dusk', label: 'Dusk', icon: '🌇', hour: duskHour, twilightBonus: 10 }
+    ];
+
+    const hasDailyWeather = daily && daily.weather_code && daily.weather_code[dayOffset] !== undefined;
+    const weatherCode = hasDailyWeather ? daily.weather_code[dayOffset] : null;
+    const weatherInfo = weatherCode !== null ? mapWeatherCode(weatherCode) : null;
+    const maxTemp = hasDailyWeather && daily.temperature_2m_max ? Math.round(daily.temperature_2m_max[dayOffset]) : null;
+
+    slots.forEach(slot => {
+      const slotDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), Math.floor(slot.hour), Math.round((slot.hour % 1) * 60), 0, 0);
+
+      // Skip windows that have already passed by more than 60 mins
+      if (slotDate.getTime() < now.getTime() - 60 * 60 * 1000) return;
+
+      // 1. Tide movement & state (0–42 pts)
+      const tideNow = calculateTideLevel(slotDate, station);
+      const tideBefore = calculateTideLevel(new Date(slotDate.getTime() - 30 * 60 * 1000), station);
+      const tideAfter = calculateTideLevel(new Date(slotDate.getTime() + 30 * 60 * 1000), station);
+      const flowRate = Math.abs(tideAfter.level - tideBefore.level); // metres per hour approx
+      const isRising = tideAfter.level > tideBefore.level + 0.03;
+      const isFalling = tideBefore.level > tideAfter.level + 0.03;
+
+      let tideScore = 18;
+      let tideTag = `→ Slack ${tideNow.level.toFixed(1)}m`;
+      if (isRising) {
+        tideScore = 30 + Math.min(12, flowRate * 16);
+        tideTag = `↑ Rising ${tideNow.level.toFixed(1)}m`;
+      } else if (isFalling) {
+        tideScore = 26 + Math.min(10, flowRate * 14);
+        tideTag = `↓ Falling ${tideNow.level.toFixed(1)}m`;
+      }
+
+      // 2. Solunar & twilight bonus (0–30 pts)
+      const moon = calculateMoonState(slotDate);
+      const distToSpring = Math.min(moon.age, 29.53059 - moon.age, Math.abs(moon.age - 14.76));
+      const lunarPts = 10 + 10 * (1 - Math.min(1, distToSpring / 7.38));
+      const solunarPts = Math.min(30, lunarPts + slot.twilightBonus);
+
+      // 3. Weather, wind & swell (0–28 pts)
+      let weatherPts = 18;
+      if (weatherCode !== null) {
+        if (weatherCode <= 3) weatherPts = 26;           // Clear / partly cloudy / overcast (great!)
+        else if (weatherCode <= 48) weatherPts = 20;     // Fog / mist
+        else if (weatherCode <= 55) weatherPts = 19;     // Light drizzle
+        else if (weatherCode <= 63 || weatherCode === 80) weatherPts = 13; // Rain / showers
+        else if (weatherCode >= 95) weatherPts = 4;      // Thunderstorm
+        else weatherPts = 10;                            // Heavy rain / snow
+      }
+
+      // Today's live wind adjustment
+      if (dayOffset === 0 && state.currentWeatherData && typeof state.currentWeatherData.wind_speed_10m === 'number') {
+        const w = state.currentWeatherData.wind_speed_10m;
+        if (w < 15) weatherPts = Math.min(28, weatherPts + 3);
+        else if (w > 32) weatherPts = Math.max(3, weatherPts - 10);
+        else if (w > 22) weatherPts = Math.max(6, weatherPts - 4);
+      }
+
+      // Hourly swell match (when within marine 48h horizon)
+      let swellTag = '';
+      if (state.currentSwellData && Array.isArray(state.currentSwellData.time)) {
+        const isoHour = slotDate.toISOString().slice(0, 13);
+        const sIdx = state.currentSwellData.time.findIndex(t => t.startsWith(isoHour));
+        if (sIdx !== -1 && state.currentSwellData.wave_height[sIdx] != null) {
+          const wh = state.currentSwellData.wave_height[sIdx];
+          swellTag = `🌊 ${wh.toFixed(1)}m`;
+          if (wh < 1.0) weatherPts = Math.min(28, weatherPts + 2);
+          else if (wh > 2.2) weatherPts = Math.max(2, weatherPts - 10);
+          else if (wh > 1.5) weatherPts = Math.max(6, weatherPts - 4);
+        }
+      }
+
+      const totalScore = Math.max(28, Math.min(98, Math.round(tideScore + solunarPts + weatherPts)));
+      const dayLabel = dayOffset === 0
+        ? 'Today'
+        : dayOffset === 1
+          ? 'Tomorrow'
+          : slotDate.toLocaleDateString('en-IE', { weekday: 'short', day: 'numeric', month: 'short' });
+      const timeLabel = slotDate.toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+      candidates.push({
+        dayOffset,
+        dayLabel,
+        timeLabel,
+        slotLabel: slot.label,
+        slotIcon: slot.icon,
+        score: totalScore,
+        tideTag,
+        swellTag,
+        weatherTag: weatherInfo ? `${weatherInfo.icon} ${maxTemp !== null ? maxTemp + '°C' : weatherInfo.description}` : '🌤️ Forecast loading',
+        moonTag: `${moon.icon} ${moon.name.split(' ')[0]}`
+      });
+    });
+  }
+
+  candidates.sort((a, b) => b.score - a.score);
+
+  // Pick top 3 while encouraging multi-day spread (max 1 window per day where possible)
+  const top3 = [];
+  const usedDays = new Set();
+  for (const c of candidates) {
+    if (top3.length >= 3) break;
+    if (!usedDays.has(c.dayOffset)) {
+      top3.push(c);
+      usedDays.add(c.dayOffset);
+    }
+  }
+  for (const c of candidates) {
+    if (top3.length >= 3) break;
+    if (!top3.includes(c)) top3.push(c);
+  }
+
+  if (top3.length === 0) {
+    display.innerHTML = '<div class="empty-state"><p>Select a coastal station to plan upcoming windows.</p></div>';
+    return;
+  }
+
+  display.innerHTML = `
+    <div class="best-windows-list">
+      ${top3.map((w, idx) => {
+        const tierClass = w.score >= 78 ? 'tier-prime' : w.score >= 62 ? 'tier-good' : 'tier-fair';
+        const tierLabel = w.score >= 78 ? 'Prime' : w.score >= 62 ? 'Good' : 'Fair';
+        const rankLabel = idx === 0 ? '#1 Best' : `#${idx + 1}`;
+        return `
+          <button type="button" class="best-window-item ${tierClass}" onclick="jumpToForecastDay(${w.dayOffset})" title="Tap to inspect tides & weather for ${w.dayLabel}">
+            <div class="bw-top-row">
+              <div class="bw-title-group">
+                <span class="bw-rank">${rankLabel}</span>
+                <span class="bw-when">${w.slotIcon} ${w.dayLabel} · ${w.slotLabel} (${w.timeLabel})</span>
+              </div>
+              <span class="bw-score-pill ${tierClass}">${w.score}% · ${tierLabel}</span>
+            </div>
+            <div class="bw-tags">
+              <span class="bw-tag">${w.tideTag}</span>
+              <span class="bw-tag">${w.weatherTag}</span>
+              ${w.swellTag ? `<span class="bw-tag">${w.swellTag}</span>` : ''}
+              <span class="bw-tag">${w.moonTag}</span>
+            </div>
+          </button>`;
+      }).join('')}
+    </div>
+    <div class="best-windows-footnote">Tap any window to jump straight to that day's tides &amp; solunar times.</div>
+  `;
+}
+
+// ============================================
+// v4.3.0 — Interactive Species Rig & Bait Finder
+// ============================================
+const SPECIES_RIG_GUIDES = {
+  'cod-whiting': {
+    name: 'Cod & Whiting',
+    icon: '🐟',
+    environment: 'Sea · Shore & Pier',
+    season: 'Oct – Feb (Peak Winter)',
+    rig: 'Pulley Pennel Rig (Cod) or 2-Hook Flapper (Whiting)',
+    hooks: 'Size 3/0–4/0 Viking/Sakuma on 25–30lb snood for Cod; Size 1–2 on 15lb for Whiting. 5–6oz grip lead.',
+    baits: 'Black lugworm tipped with squid, peeler crab, razor clam, or fresh mackerel strip.',
+    timing: '2 hours before to 1 hour after high water — especially after dark and following an onshore blow.',
+    tip: 'Bind lugworm and squid together neatly with bait elastic so the bait survives a long cast and stays juicy in heavy surf.',
+    guideUrl: 'winter-cod-whiting-shore-fishing-ireland.html',
+    guideLabel: 'Read Winter Cod & Whiting Guide →'
+  },
+  'sea-bass': {
+    name: 'Sea Bass',
+    icon: '⚡',
+    environment: 'Sea · Surf Beaches, Reefs & Estuaries',
+    season: 'May – Nov (Check IFI Catch Limits)',
+    rig: 'Weedless Soft Plastic (Lure) or Running Ledger / Pulley Rig (Bait)',
+    hooks: '4/0–5/0 wide-gape weedless hook for shads; Size 2/0–4/0 circle or Sakuma Manta on 20lb fluorocarbon for bait.',
+    baits: 'Peeler crab, lugworm, razorfish, sandeel — or shallow-diving hard minnows, topwater poppers & paddle-tail shads.',
+    timing: 'Flooding tide over surf tables & shallow gullies at dawn, dusk, or first dark. Spring tides excel in estuaries.',
+    tip: 'Bass feed surprisingly close in — always cast into the first set of whitewater breakers before bombing baits out to the horizon.',
+    guideUrl: 'sea-bass-fishing-ireland-guide.html',
+    guideLabel: 'Read Irish Sea Bass Guide →'
+  },
+  'mackerel-pollock': {
+    name: 'Mackerel & Pollock',
+    icon: '🦈',
+    environment: 'Sea · Rock Marks, Piers & Headlands',
+    season: 'May – Oct (Summer / Autumn)',
+    rig: '3-Hook Sabiki Feathers (Mackerel) or Single Weedless Shad / Sidewinder (Pollock)',
+    hooks: 'Size 1–1/0 Hokkai/Sabiki feathers with 30–50g spinner weight; 15–30g jig head for Pollock.',
+    baits: 'Silver Dexter/Toby spinners (20–40g), white/orange paddle-tail shads, ragworm under a sliding float.',
+    timing: 'Rising tide into deep rock ledges at sunrise and the last 90 minutes of daylight for big Pollock.',
+    tip: 'For Pollock, let your soft plastic sink near the kelp edge then retrieve slowly and steadily — hits often come right on the drop.',
+    guideUrl: 'essential-sea-fishing-rigs-ireland.html',
+    guideLabel: 'Read 5 Essential Sea Rigs →'
+  },
+  'winter-pike': {
+    name: 'Pike',
+    icon: '🐊',
+    environment: 'Freshwater · Lakes, Canals & Slow Rivers',
+    season: 'Oct – Mar (Peak Cold-Water Deadbait)',
+    rig: 'Free-Running Ledger or Drifter Float on 28lb+ Wire Trace',
+    hooks: 'Two semi-barbless Size 6–8 trebles on a minimum 18-inch (45cm) 28–30lb seven-strand wire trace. 15lb+ mainline.',
+    baits: 'Half mackerel, sardine, smelt, herring, or roach deadbaits — plus big paddle-tail shads & jerkbaits when roving.',
+    timing: 'Mid-morning to late afternoon during settled overcast weather; dusk feeding spells in clear winter water.',
+    tip: 'Always carry long forceps, wire cutters, and a padded unhooking mat — strike promptly on deadbait runs to prevent deep hooking.',
+    guideUrl: 'winter-pike-deadbaiting-ireland.html',
+    guideLabel: 'Read Winter Pike Deadbaiting Guide →'
+  },
+  'flatfish': {
+    name: 'Plaice & Flounder',
+    icon: '🎣',
+    environment: 'Sea · Clean Sandy Beaches & Estuaries',
+    season: 'Mar – Nov (Flounder all year)',
+    rig: '2-Hook or 3-Hook Flapper Rig with Bling Beads & Sequins',
+    hooks: 'Size 2 to 1/0 Aberdeen long-shank hooks on 12–15lb clear mono snoods (45cm length). 4–5oz plain/rolling lead.',
+    baits: 'Ragworm, blow lugworm, maddies (harbour rag), peeler crab, or tiny strips of squid/mackerel.',
+    timing: 'Flooding tide pushing up clean sandy channels and estuary mudflats; bright calm water with light surf.',
+    tip: 'A rolling plain lead allows your baits to slowly bounce across the sand, kicking up puffs of sediment that inquisitive plaice love.',
+    guideUrl: 'essential-sea-fishing-rigs-ireland.html',
+    guideLabel: 'See Flapper Rig Breakdown →'
+  },
+  'brown-trout': {
+    name: 'Brown Trout',
+    icon: '🏞️',
+    environment: 'Freshwater · Rivers, Streams & Loughs',
+    season: 'Mar – Sep (Check Local Season Dates)',
+    rig: 'Ultralight Spinning (4–6lb line) or 9ft #5 Weight Fly Setup',
+    hooks: 'Barbless single hooks (size 10–14) on Mepps/Rooster Tail spinners, or size 12–16 dry/wet flies on 4–5lb tippet.',
+    baits: 'Size 0–2 copper/gold Mepps spinners, small floating Rapalas, or local fly patterns (Mayfly, Sedge, Bibio, Olives).',
+    timing: 'Early morning and evening rise on warm days; midday hatches during spring olive & mayfly seasons.',
+    tip: 'Keep a low profile and cast upstream — trout face into the current and spook easily if they see your silhouette on the bank.',
+    guideUrl: 'irish-fishing-licences-regulations-2026.html',
+    guideLabel: 'Check Irish Licences & Rules →'
+  },
+  'ballan-wrasse': {
+    name: 'Ballan Wrasse',
+    icon: '🦀',
+    environment: 'Sea · Kelp Beds, Reefs & Steep Rock Marks',
+    season: 'May – Oct (Warm Water Months)',
+    rig: 'Rotten-Bottom Ledger Rig or Texas-Rigged Soft Plastic (LRF/HRF)',
+    hooks: 'Strong forged Size 1/0–3/0 hooks on 20–25lb abrasion-resistant fluorocarbon; weak 6–8lb link to lead.',
+    baits: 'Hardback/peeler crab, raw prawn, ragworm, limpet — or 3–4" creature baits & senkos bounced along kelp.',
+    timing: 'High water over flooded rock gullies and kelp ledges in bright sunshine with low swell.',
+    tip: 'Set your drag fairly tight and bully the fish away from the kelp on the first 3 seconds — once a wrasse dives into rock crevices, it is nearly impossible to shift.',
+    guideUrl: 'pier-and-rock-fishing-safety-ireland.html',
+    guideLabel: 'Read Rock & Pier Safety Guide →'
+  }
+};
+
+window.selectRigGuide = (speciesKey) => {
+  const data = SPECIES_RIG_GUIDES[speciesKey] || SPECIES_RIG_GUIDES['cod-whiting'];
+  const panel = document.getElementById('rig-guide-panel');
+  if (!panel || !data) return;
+
+  document.querySelectorAll('#rig-species-tabs .rig-species-pill').forEach(btn => {
+    const active = btn.getAttribute('data-species') === speciesKey;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+
+  panel.innerHTML = `
+    <div class="rig-panel-banner fade-in">
+      <div class="rig-panel-title">
+        <span class="rig-panel-icon">${data.icon}</span>
+        <div>
+          <h3>${data.name}</h3>
+          <div class="rig-panel-badges">
+            <span class="rig-meta-badge">${data.environment}</span>
+            <span class="rig-meta-badge season">📅 ${data.season}</span>
+          </div>
+        </div>
+      </div>
+      ${data.guideUrl ? `<a href="${data.guideUrl}" class="btn btn-sm btn-outline rig-guide-link">${data.guideLabel}</a>` : ''}
+    </div>
+
+    <div class="rig-detail-grid fade-in">
+      <div class="rig-detail-box">
+        <div class="rig-detail-label">🪝 Recommended Rig</div>
+        <div class="rig-detail-value">${data.rig}</div>
+      </div>
+      <div class="rig-detail-box">
+        <div class="rig-detail-label">📏 Hook Size &amp; Trace</div>
+        <div class="rig-detail-value">${data.hooks}</div>
+      </div>
+      <div class="rig-detail-box">
+        <div class="rig-detail-label">🪱 Top Baits &amp; Lures</div>
+        <div class="rig-detail-value">${data.baits}</div>
+      </div>
+      <div class="rig-detail-box">
+        <div class="rig-detail-label">🌊 Best Tide &amp; Timing</div>
+        <div class="rig-detail-value">${data.timing}</div>
+      </div>
+    </div>
+
+    <div class="rig-pro-tip fade-in">
+      <span class="rig-tip-icon">💡</span>
+      <div><strong>Pro Tip:</strong> ${data.tip}</div>
+    </div>
+  `;
 };

@@ -38,8 +38,8 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="style.css?v=4.2.0">
-  <link rel="stylesheet" href="theme-v4.css?v=4.2.0">
+  <link rel="stylesheet" href="style.css?v=4.3.0">
+  <link rel="stylesheet" href="theme-v4.css?v=4.3.0">
 
 
   <!-- Firebase SDK -->
@@ -331,6 +331,19 @@
     <div class="app-container">
       <!-- Sidebar -->
       <aside class="sidebar">
+        <!-- Favourite Marks / Pinned Stations -->
+        <div class="card fade-in" id="favourites-card">
+          <div class="card-header" style="justify-content: space-between; display: flex; align-items: center;">
+            <span class="card-title">⭐ My Favourite Marks</span>
+            <span class="fav-count-pill" id="favourites-count">0 saved</span>
+          </div>
+          <div id="favourites-list" class="fav-stations-list">
+            <div class="fav-empty-hint">
+              Tap <strong>☆</strong> on any tide station to pin your favourite marks here for 1-tap checks.
+            </div>
+          </div>
+        </div>
+
         <!-- Location Info -->
         <div class="card fade-in" id="location-card">
           <div class="card-header">
@@ -353,6 +366,20 @@
             <div class="loading">
               <div class="loading-spinner"></div>
               <span>Analyzing conditions...</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Best Fishing Windows (Next 5 Days) -->
+        <div class="card fade-in" id="best-windows-card" style="display: none;">
+          <div class="card-header" style="justify-content: space-between; display: flex; align-items: center;">
+            <span class="card-title">📅 Best Windows (5 Days)</span>
+            <span class="best-windows-badge">Top 3</span>
+          </div>
+          <div id="best-windows-display">
+            <div class="loading">
+              <div class="loading-spinner"></div>
+              <span>Scanning next 5 days...</span>
             </div>
           </div>
         </div>
@@ -839,6 +866,28 @@
         <h1>🎣 Beginner Fishing Guide</h1>
         <p>Your ultimate resource for starting your fishing journey in Ireland.</p>
       </div>
+
+      <!-- Interactive Species Rig & Bait Quick-Reference -->
+      <section class="card rig-picker-card fade-in" id="rig-picker-card">
+        <div class="rig-picker-header">
+          <div>
+            <h2>🎯 Quick Species Rig &amp; Bait Finder</h2>
+            <p>Tap a target species below to see the go-to rig, hook size, best baits, and prime tide timing.</p>
+          </div>
+        </div>
+        <div class="rig-species-tabs" id="rig-species-tabs" role="tablist" aria-label="Target species selector">
+          <button type="button" class="rig-species-pill active" data-species="cod-whiting" onclick="selectRigGuide('cod-whiting')">🐟 Cod &amp; Whiting</button>
+          <button type="button" class="rig-species-pill" data-species="sea-bass" onclick="selectRigGuide('sea-bass')">⚡ Sea Bass</button>
+          <button type="button" class="rig-species-pill" data-species="mackerel-pollock" onclick="selectRigGuide('mackerel-pollock')">🦈 Mackerel &amp; Pollock</button>
+          <button type="button" class="rig-species-pill" data-species="winter-pike" onclick="selectRigGuide('winter-pike')">🐊 Pike</button>
+          <button type="button" class="rig-species-pill" data-species="flatfish" onclick="selectRigGuide('flatfish')">🎣 Plaice &amp; Flounder</button>
+          <button type="button" class="rig-species-pill" data-species="brown-trout" onclick="selectRigGuide('brown-trout')">🏞️ Brown Trout</button>
+          <button type="button" class="rig-species-pill" data-species="ballan-wrasse" onclick="selectRigGuide('ballan-wrasse')">🦀 Ballan Wrasse</button>
+        </div>
+        <div class="rig-guide-panel" id="rig-guide-panel">
+          <!-- Populated dynamically by selectRigGuide() -->
+        </div>
+      </section>
 
       <div class="guide-grid">
         <!-- Gear Basics Section -->
@@ -3235,11 +3284,11 @@
   <script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.min.js"></script>
   <script src="https://js.stripe.com/v3/"></script>
   <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.2/dist/browser-image-compression.js"></script>
-  <script src="app.js?v=4.2.0"></script>
-  <script src="marketplace.js?v=4.2.0"></script>
-  <script src="news.js?v=4.2.0"></script>
-  <script src="sponsors.js?v=4.2.0"></script>
-  <script src="team.js?v=4.2.0"></script>
+  <script src="app.js?v=4.3.0"></script>
+  <script src="marketplace.js?v=4.3.0"></script>
+  <script src="news.js?v=4.3.0"></script>
+  <script src="sponsors.js?v=4.3.0"></script>
+  <script src="team.js?v=4.3.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

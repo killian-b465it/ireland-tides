@@ -1484,3 +1484,505 @@ html[data-theme="light"] .partner-logo-preview-wrap {
     text-decoration: none;
     white-space: nowrap;
 }
+
+
+/* ==========================================================================
+   v4.3.0 — Favourite Marks, Best 5-Day Windows & Interactive Rig Finder
+   ========================================================================== */
+
+/* --- Favourite Marks Card & Star Buttons --- */
+.fav-count-pill {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-surface-subtle);
+    border: 1px solid var(--border-glass);
+    color: var(--text-secondary);
+    font-family: 'JetBrains Mono', monospace;
+}
+
+.fav-stations-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.fav-empty-hint {
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: var(--text-muted);
+    background: var(--bg-surface-subtle);
+    border: 1px dashed var(--border-glass);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+}
+
+.fav-station-chip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 11px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-surface-subtle);
+    border: 1px solid var(--border-glass);
+    cursor: pointer;
+    transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.fav-station-chip:hover {
+    border-color: var(--accent-primary);
+    background: rgba(56, 189, 248, 0.09);
+    transform: translateY(-1px);
+}
+
+.fav-station-chip.active {
+    border-color: var(--accent-primary);
+    background: rgba(56, 189, 248, 0.16);
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25);
+}
+
+.fav-chip-main {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    flex: 1;
+}
+
+.fav-chip-flag {
+    font-size: 0.9rem;
+    flex-shrink: 0;
+}
+
+.fav-chip-name {
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.fav-chip-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.fav-chip-level {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--accent-primary);
+}
+
+.fav-chip-remove {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.fav-chip-remove:hover {
+    background: rgba(239, 68, 68, 0.18);
+    color: var(--accent-danger);
+}
+
+.location-header-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.location-fav-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 11px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-glass);
+    background: var(--bg-surface-subtle);
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.15s ease;
+}
+
+.location-fav-btn:hover {
+    border-color: var(--accent-warning);
+    color: var(--text-primary);
+}
+
+.location-fav-btn.is-fav {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(245, 158, 11, 0.5);
+    color: var(--accent-warning);
+}
+
+.fav-star-glyph {
+    font-size: 0.95rem;
+    line-height: 1;
+}
+
+.station-star-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 1rem;
+    line-height: 1;
+    padding: 2px 5px;
+    margin-left: 4px;
+    border-radius: 6px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: color 0.15s ease, transform 0.15s ease;
+}
+
+.station-star-btn:hover {
+    color: var(--accent-warning);
+    transform: scale(1.15);
+}
+
+.station-star-btn.is-fav {
+    color: var(--accent-warning);
+}
+
+/* --- Best Fishing Windows (Next 5 Days) --- */
+.best-windows-badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: var(--radius-pill);
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    color: var(--accent-success);
+}
+
+.best-windows-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.best-window-item {
+    width: 100%;
+    text-align: left;
+    padding: 11px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-surface-subtle);
+    border: 1px solid var(--border-glass);
+    border-left: 3px solid var(--accent-primary);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    color: inherit;
+    font-family: inherit;
+}
+
+.best-window-item:hover {
+    transform: translateY(-1px);
+    background: rgba(56, 189, 248, 0.08);
+    border-color: var(--accent-primary);
+}
+
+.best-window-item.tier-prime {
+    border-left-color: var(--accent-success);
+}
+
+.best-window-item.tier-good {
+    border-left-color: var(--accent-primary);
+}
+
+.best-window-item.tier-fair {
+    border-left-color: var(--accent-warning);
+}
+
+.bw-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.bw-title-group {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.bw-rank {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-card);
+    border: 1px solid var(--border-glass);
+    color: var(--text-primary);
+    flex-shrink: 0;
+}
+
+.bw-when {
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.bw-score-pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    flex-shrink: 0;
+}
+
+.bw-score-pill.tier-prime {
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(16, 185, 129, 0.4);
+    color: var(--accent-success);
+}
+
+.bw-score-pill.tier-good {
+    background: rgba(14, 165, 233, 0.16);
+    border: 1px solid rgba(14, 165, 233, 0.4);
+    color: var(--accent-primary);
+}
+
+.bw-score-pill.tier-fair {
+    background: rgba(245, 158, 11, 0.16);
+    border: 1px solid rgba(245, 158, 11, 0.4);
+    color: var(--accent-warning);
+}
+
+.bw-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.bw-tag {
+    font-size: 0.73rem;
+    color: var(--text-secondary);
+    background: var(--bg-card);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--radius-pill);
+    padding: 2px 8px;
+}
+
+.best-windows-footnote {
+    margin-top: 9px;
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+/* Colour-blind structural distinctions for Best Windows */
+[data-colorblind="true"] .best-window-item.tier-prime {
+    border-left-width: 5px;
+    border-left-style: solid;
+}
+
+[data-colorblind="true"] .best-window-item.tier-good {
+    border-left-width: 5px;
+    border-left-style: dashed;
+}
+
+[data-colorblind="true"] .best-window-item.tier-fair {
+    border-left-width: 5px;
+    border-left-style: dotted;
+}
+
+/* --- Interactive Species Rig & Bait Finder (Beginner Guide) --- */
+.rig-picker-card {
+    margin-bottom: 24px;
+    padding: 22px;
+}
+
+.rig-picker-header h2 {
+    margin: 0 0 6px;
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.rig-picker-header p {
+    margin: 0 0 16px;
+    font-size: 0.92rem;
+    color: var(--text-secondary);
+}
+
+.rig-species-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 18px;
+}
+
+.rig-species-pill {
+    padding: 8px 14px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-glass);
+    background: var(--bg-surface-subtle);
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    font-family: inherit;
+}
+
+.rig-species-pill:hover {
+    border-color: var(--accent-primary);
+    color: var(--text-primary);
+    transform: translateY(-1px);
+}
+
+.rig-species-pill.active {
+    background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+    border-color: transparent;
+    color: #04101f;
+    font-weight: 700;
+    box-shadow: 0 4px 14px rgba(56, 189, 248, 0.28);
+}
+
+[data-theme="light"] .rig-species-pill.active {
+    color: #ffffff;
+}
+
+.rig-panel-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 14px 16px;
+    border-radius: var(--radius-md);
+    background: var(--bg-surface-subtle);
+    border: 1px solid var(--border-glass);
+    margin-bottom: 14px;
+}
+
+.rig-panel-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.rig-panel-icon {
+    font-size: 2rem;
+    line-height: 1;
+}
+
+.rig-panel-title h3 {
+    margin: 0 0 6px;
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.rig-panel-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.rig-meta-badge {
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-card);
+    border: 1px solid var(--border-glass);
+    color: var(--text-secondary);
+}
+
+.rig-meta-badge.season {
+    color: var(--accent-primary);
+    border-color: rgba(56, 189, 248, 0.35);
+}
+
+.rig-guide-link {
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.rig-detail-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.rig-detail-box {
+    padding: 14px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-surface-subtle);
+    border: 1px solid var(--border-glass);
+}
+
+.rig-detail-label {
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--accent-primary);
+    margin-bottom: 6px;
+}
+
+.rig-detail-value {
+    font-size: 0.9rem;
+    line-height: 1.5;
+    color: var(--text-primary);
+}
+
+.rig-pro-tip {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: var(--radius-sm);
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.32);
+    color: var(--text-primary);
+    font-size: 0.88rem;
+    line-height: 1.5;
+}
+
+.rig-tip-icon {
+    font-size: 1.15rem;
+    flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+    .rig-picker-card {
+        padding: 16px;
+    }
+
+    .rig-detail-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .rig-species-pill {
+        padding: 7px 12px;
+        font-size: 0.8rem;
+    }
+}
