@@ -368,6 +368,12 @@ let state = {
   currentRegion: localStorage.getItem('fishing_region') || 'IE' // 'IE' or 'UK'
 };
 
+// Shared custom locations loaded from Firebase (used by main map, freshwater map, and admin map)
+let adminLocations = {
+  sea: { piers: [], ramps: [], harbours: [], shops: [] },
+  freshwater: { spots: [], parks: [], ramps: [], piers: [], shops: [] }
+};
+
 // ============================================
 // Freshwater Fishing Spots Data
 // ============================================
@@ -757,7 +763,7 @@ window.ensureAdminModuleLoaded = () => {
   if (_adminModulePromise) return _adminModulePromise;
   _adminModulePromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'admin.js?v=3.5.9';
+    script.src = 'admin.js?v=3.5.10';
     script.onload = () => resolve();
     script.onerror = (err) => {
       _adminModulePromise = null;
@@ -1045,8 +1051,6 @@ function syncUserToFirebase(user) {
     });
     if (firebaseAuth && firebaseAuth.currentUser) {
       cleanPayload.authUid = firebaseAuth.currentUser.uid;
-      // Do not persist plaintext password once enrolled in Firebase Auth
-      delete cleanPayload.password;
     }
     cleanPayload.lastActive = Date.now();
     // Use update() so server/admin-updated fields (e.g. role, badges, active) are preserved
@@ -1092,16 +1096,34 @@ function loadUsersFromFirebase(callback) {
 // Initialization
 // ============================================
 document.addEventListener('DOMContentLoaded', () => {
-  // Verify if current session is still active (not deactivated by admin)
-  verifySessionStatus();
+  // Schedule loading screen dismissal FIRST so a non-fatal init error can never trap the user on the loader
+  const appAlreadyLoaded = sessionStorage.getItem('appLoaded');
+  const loader = document.getElementById('loading-screen');
+  if (appAlreadyLoaded && loader) {
+    loader.style.display = 'none';
+    setTimeout(() => { try { checkLegalConsent(); } catch (e) { console.warn(e); } }, 0);
+  } else {
+    setTimeout(() => {
+      if (loader) loader.classList.add('hidden');
+      sessionStorage.setItem('appLoaded', 'true');
+      try { checkLegalConsent(); } catch (e) { console.warn(e); }
+    }, 6500); // 1s delay + 5s fill animation
+  }
 
-  updateClock();
-  setInterval(updateClock, 1000);
-  initMap();
-  loadStationList();
-  // Delay to ensure DOM elements are ready before syncing live data
-  setTimeout(() => fetchAllLiveStationData(), 500);
-  startAutoUpdate();
+  // Verify if current session is still active (not deactivated by admin)
+  try { verifySessionStatus(); } catch (e) { console.error('verifySessionStatus failed:', e); }
+
+  try {
+    updateClock();
+    setInterval(updateClock, 1000);
+    initMap();
+    loadStationList();
+    // Delay to ensure DOM elements are ready before syncing live data
+    setTimeout(() => fetchAllLiveStationData(), 500);
+    startAutoUpdate();
+  } catch (e) {
+    console.error('Map/dashboard startup error:', e);
+  }
 
   // All accounts are permanently pro — upgrade any free users and clear any expired flags locally first
   if (state.user) {
@@ -1147,22 +1169,6 @@ document.addEventListener('DOMContentLoaded', () => {
   updateRegionUI();
   initConnectionMonitoring();
   showPage('home');
-
-  // Dismiss loading screen after animation
-  const appAlreadyLoaded = sessionStorage.getItem('appLoaded');
-  const loader = document.getElementById('loading-screen');
-
-  if (appAlreadyLoaded && loader) {
-    loader.style.display = 'none';
-    checkLegalConsent();
-  } else {
-    setTimeout(() => {
-      if (loader) loader.classList.add('hidden');
-      sessionStorage.setItem('appLoaded', 'true');
-      // Check for mandatory legal consent after loading
-      checkLegalConsent();
-    }, 6500); // 1s delay + 5s fill animation
-  }
 });
 
 // [BETA BANNER LOGIC REMOVED FOR V1.1.0]

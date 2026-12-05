@@ -401,7 +401,7 @@ function loadUsersTable() {
         ${u.emailVerified !== true ? `<button onclick="adminSendVerificationReminder('${u.id}', '${safeNameAttr}')" style="color: #ffab00;">📧 Request Email Verification</button>` : ''}
         <button onclick="openEmailCenter('${safeEmailAttr}')">📧 Email Member</button>
         <button onclick="openUsernameEditor('${u.id}', '${safeNameAttr}', '${safeEmailAttr}')">✏️ Edit Username</button>
-        <button onclick="changeUserPassword('${u.id}')">🔑 Change Password</button>
+        <button onclick="changeUserPassword('${u.id}')">🔑 Send Password Reset</button>
         ${!targetIsRootAdmin && !isSelf ? `<button onclick="openStrikeModal('${u.id}')" style="color: #ffab00;">⚠️ Issue Strike (${strikeCount}/3)</button>` : ''}
         ${strikeCount > 0 ? `<button onclick="clearUserStrikes('${u.id}')" style="color: #34d399;">🧹 Clear Strikes</button>` : ''}
         ${!targetIsRootAdmin ? `<button onclick="toggleUserStatus('${u.id}')">${isActive ? '🔴 Deactivate' : '🟢 Activate'}</button>` : ''}
@@ -577,26 +577,49 @@ window.deleteUserAccount = async (userId) => {
   }
 };
 
-window.changeUserPassword = (userId) => {
+async function sendFirebasePasswordResetForEmail(email) {
+  const emailLower = String(email || '').trim().toLowerCase();
+  if (!emailLower) throw new Error('Account has no email address.');
+  if (!firebaseAuth || typeof firebaseAuth.sendPasswordResetEmail !== 'function') {
+    throw new Error('Firebase Authentication is not available.');
+  }
+  try {
+    await firebaseAuth.sendPasswordResetEmail(emailLower, { url: 'https://irishfishinghub.com/', handleCodeInApp: false });
+  } catch (err) {
+    if (err && (err.code === 'auth/unauthorized-continue-uri' || err.code === 'auth/invalid-continue-uri')) {
+      await firebaseAuth.sendPasswordResetEmail(emailLower);
+    } else {
+      throw err;
+    }
+  }
+}
+
+window.changeUserPassword = async (userId) => {
   if (!isAdmin()) {
-    return alert('Only admins can directly change passwords. Moderators can submit a password change request.');
+    return alert('Only admins can trigger password resets. Moderators can submit a password reset request.');
   }
   const user = state.allUsers.find(u => u.id === userId);
-  if (!user) return;
+  if (!user || !user.email) return alert('User email not found.');
 
-  const newPassword = prompt(`Enter new password for ${user.email}:`, user.password || '');
-  if (newPassword === null || newPassword.trim() === '') return;
+  if (!confirm(`Send an official Firebase password reset email to ${user.email}?\n\nThey will receive a secure reset link via Firebase Authentication (and an in-app notification).`)) {
+    return;
+  }
 
-  user.password = newPassword.trim();
-  user.passwordUpdatedByAdmin = true;
-
-  // Sync changed locally and globally
-  saveAllUsersCache();
-  syncUserToFirebase(user);
-
-  logModerationAction('Password Changed', `Updated password for ${user.email}`, user.email);
-  alert(`Password updated for ${user.email}`);
-  loadUsersTable();
+  try {
+    await sendFirebasePasswordResetForEmail(user.email);
+    if (typeof sendNotification === 'function') {
+      sendNotification(
+        userId,
+        '🔑 Password Reset Email Sent',
+        `An administrator has sent a password reset link to ${user.email}. Please check your inbox (and spam folder) to set a new password.`
+      );
+    }
+    logModerationAction('Firebase Password Reset Sent', `Sent Firebase password reset email to ${user.email}`, user.email);
+    alert(`✅ Firebase password reset email sent to ${user.email}!`);
+  } catch (err) {
+    console.error('Firebase password reset failed:', err);
+    alert(`Failed to send Firebase password reset email: ${err.message}`);
+  }
 };
 
 window.giftProSubscription = (userId) => {
@@ -1113,35 +1136,34 @@ window.approveModRequest = async (reqId) => {
       alert('Failed to process deletion request: ' + err.message);
     }
   } else if (req.type === 'password_change') {
-    const newPassword = prompt(`Enter a new password for ${req.targetUserEmail}:`);
-    if (newPassword === null || newPassword.trim() === '') return;
+    if (!confirm(`Approve password reset request and send a Firebase password reset email to ${req.targetUserEmail}?`)) return;
 
     try {
+      await sendFirebasePasswordResetForEmail(req.targetUserEmail);
       if (firebaseDB) {
-        await firebaseDB.ref('users/' + req.targetUserId).update({
-          password: newPassword.trim(),
-          passwordUpdatedByAdmin: true
-        });
         await firebaseDB.ref('system/moderatorRequests/' + reqId).update({
           status: 'approved',
           reviewedBy: state.user.name || 'Admin',
           reviewedAt: Date.now(),
-          reviewNote: 'Password updated by Admin'
+          reviewNote: 'Firebase password reset email sent by Admin'
         });
       }
-      const userObj = state.allUsers.find(u => u.id === req.targetUserId);
-      if (userObj) {
-        userObj.password = newPassword.trim();
-        saveAllUsersCache();
+      if (typeof sendNotification === 'function') {
+        if (req.targetUserId) {
+          sendNotification(
+            req.targetUserId,
+            '🔑 Password Reset Email Sent',
+            `A password reset link has been sent to ${req.targetUserEmail}. Check your inbox (and spam folder) to choose a new password.`
+          );
+        }
+        if (req.requestedById) {
+          sendNotification(req.requestedById, 'Password Reset Approved ✅', `Firebase password reset email sent to ${req.targetUserEmail}.`);
+        }
       }
-      loadUsersTable();
-      if (typeof sendNotification === 'function' && req.requestedById) {
-        sendNotification(req.requestedById, 'Password Request Approved ✅', `Password change for ${req.targetUserEmail} was completed by an admin.`);
-      }
-      logModerationAction('Mod Request Approved', `Approved password change for ${req.targetUserEmail} (requested by ${req.requestedBy})`, req.targetUserEmail);
-      alert(`Password updated for ${req.targetUserEmail}.`);
+      logModerationAction('Mod Request Approved', `Approved & sent Firebase password reset to ${req.targetUserEmail} (requested by ${req.requestedBy})`, req.targetUserEmail);
+      alert(`✅ Firebase password reset email sent to ${req.targetUserEmail}.`);
     } catch (err) {
-      alert('Failed to update password: ' + err.message);
+      alert('Failed to send Firebase password reset email: ' + err.message);
     }
   }
 };
@@ -1889,11 +1911,7 @@ let adminMarkers = L.layerGroup();
 let addLocationMode = false;
 let editingLocation = null;
 
-// Admin-managed locations stored in Firebase
-let adminLocations = {
-  sea: { piers: [], ramps: [], harbours: [], shops: [] },
-  freshwater: { spots: [], parks: [], ramps: [], piers: [], shops: [] }
-};
+// adminLocations is declared globally in app.js so maps & custom spots load before admin.js is lazy-loaded.
 
 function initAdminMap() {
   if (adminMap) {
