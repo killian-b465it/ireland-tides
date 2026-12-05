@@ -13,7 +13,7 @@ app.use(express.static('www'));
 const transporter = nodemailer.createTransport({
     service: 'gmail',
     auth: {
-        user: 'info@irishfishinghub.com',
+        user: process.env.EMAIL_USER || 'irishfishinghub@gmail.com',
         pass: process.env.EMAIL_PASS // Secure App Password from .env
     }
 });
@@ -88,7 +88,7 @@ app.post('/send-broadcast-email', async (req, res) => {
         }
 
         const mailOptions = {
-            from: '"Irish Fishing Hub" <info@irishfishinghub.com>',
+            from: `"Irish Fishing Hub" <${process.env.EMAIL_USER || 'irishfishinghub@gmail.com'}>`,
             to: to, // Can be a single email or a comma-separated list
             subject: subject,
             text: body,

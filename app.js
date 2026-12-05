@@ -128,7 +128,7 @@ const CONFIG = {
     stripePublishable: 'pk_live_51PWJQERsc2tHXy0gV05ejlWaH6mwy4Xfqvfa7cSqUTdZaK6eFr4oEFYlXsZyeutnrlKzOmsRW7VDZkAQ4yO0XVu7004MBj4h9Q'
   },
   // Admin emails - users with these emails get root admin access (authenticated via Firebase Auth)
-  ADMIN_EMAILS: ['info@irishfishinghub.com', 'irishfishinghub@gmail.com'],
+  ADMIN_EMAILS: ['irishfishinghub@gmail.com'],
   // Integration endpoints
   STRIPE_API_ENDPOINT: (window.location.hostname === 'localhost' && !window.Capacitor) ? 'http://localhost:3000' : 'https://api.irishfishinghub.com'
 };
@@ -763,7 +763,7 @@ window.ensureAdminModuleLoaded = () => {
   if (_adminModulePromise) return _adminModulePromise;
   _adminModulePromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'admin.js?v=3.5.11';
+    script.src = 'admin.js?v=3.5.12';
     script.onload = () => resolve();
     script.onerror = (err) => {
       _adminModulePromise = null;
@@ -5196,7 +5196,7 @@ window.handleForgotPassword = async () => {
     return showAuthStatusBanner('Please enter a valid email address first.', 'error');
   }
   if (!firebaseAuth || typeof firebaseAuth.sendPasswordResetEmail !== 'function') {
-    return showAuthStatusBanner('Password reset is unavailable right now. Please contact info@irishfishinghub.com.', 'error');
+    return showAuthStatusBanner('Password reset is unavailable right now. Please contact irishfishinghub@gmail.com.', 'error');
   }
 
   showAuthStatusBanner('Sending password reset email...', 'info');
@@ -5347,7 +5347,7 @@ window.handleAuthSubmit = async () => {
             const { userId, userData } = rtdbMatch;
             if (userData.active === false && !isAdminEmail) {
               if (firebaseAuth) await firebaseAuth.signOut().catch(() => {});
-              return alert('Your account has been deactivated. Please contact info@irishfishinghub.com if you believe this is a mistake.');
+              return alert('Your account has been deactivated. Please contact irishfishinghub@gmail.com if you believe this is a mistake.');
             }
             state.user = normalizeUserRoleFields({
               ...userData,
@@ -5399,7 +5399,7 @@ window.handleAuthSubmit = async () => {
 
           const { userId, userData } = rtdbMatch;
           if (userData.active === false && !isAdminEmail) {
-            return alert('Your account has been deactivated. Please contact info@irishfishinghub.com if you believe this is a mistake.');
+            return alert('Your account has been deactivated. Please contact irishfishinghub@gmail.com if you believe this is a mistake.');
           }
           if (userData.password && userData.password !== password) {
             return alert('Incorrect password. Please try again.');
@@ -6944,7 +6944,7 @@ async function verifySessionStatus() {
       if (userData.active === false && !isRootAdminEmail(state.user.email) && !state.user.id.includes('_main_root')) {
         // Stop listening before logging out to avoid infinite loop or errors
         userRef.off('value');
-        alert('Your account has been deactivated. Please contact info@irishfishinghub.com if you believe this is a mistake.');
+        alert('Your account has been deactivated. Please contact irishfishinghub@gmail.com if you believe this is a mistake.');
         logout();
       } else {
         // Sync profile and role data from Firebase to local state
@@ -7937,7 +7937,7 @@ window.handleSocialLogin = async function (provider) {
 
       if (existingFbData.active === false && !isRootAdminEmail(user.email)) {
         if (firebaseAuth) await firebaseAuth.signOut().catch(() => {});
-        return alert('Your account has been deactivated. Please contact info@irishfishinghub.com if you believe this is a mistake.');
+        return alert('Your account has been deactivated. Please contact irishfishinghub@gmail.com if you believe this is a mistake.');
       }
 
       // Map Firebase user to our internal profile system while preserving role/badges
