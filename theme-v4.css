@@ -782,3 +782,135 @@ html[data-theme="light"] .welcome-text {
     color: var(--accent-primary);
     background: rgba(34, 211, 238, 0.14);
 }
+
+
+/* ============================================================
+   12. MOBILE NAVBAR ICONS & REGION TOGGLE FIX (v4.0.1)
+   ============================================================ */
+/* Override legacy style.css rule that hid all spans inside .nav-right on mobile */
+.nav-right .nav-icon-emoji {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem !important;
+    line-height: 1 !important;
+}
+
+.region-selector {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 6px !important;
+    margin-right: 10px !important;
+    padding-right: 12px !important;
+    border-right: 1px solid var(--border-glass) !important;
+}
+
+#region-btn-ie,
+#region-btn-uk {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 4px !important;
+    min-width: 58px !important;
+    height: 34px !important;
+    padding: 0 12px !important;
+    font-size: 0.85rem !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+    border-radius: var(--radius-pill) !important;
+}
+
+@media (max-width: 768px) {
+    .navbar {
+        padding: 0 10px !important;
+        min-height: 60px !important;
+        height: 60px !important;
+    }
+
+    body {
+        padding-top: 60px !important;
+    }
+
+    .nav-container {
+        gap: 6px !important;
+        padding: 6px 0 !important;
+        justify-content: space-between !important;
+    }
+
+    .nav-brand {
+        position: static !important;
+        transform: none !important;
+        flex: 0 1 auto !important;
+        justify-content: flex-start !important;
+        padding: 0 !important;
+        margin-right: 4px !important;
+        min-width: 0;
+    }
+
+    .nav-title {
+        font-size: 0.92rem !important;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .nav-right {
+        gap: 6px !important;
+        margin-left: auto !important;
+    }
+
+    .nav-display-toggles {
+        gap: 2px !important;
+        padding: 2px !important;
+    }
+
+    .nav-icon-toggle {
+        height: 32px !important;
+        min-width: 32px !important;
+        padding: 0 7px !important;
+    }
+
+    .nav-support-pill {
+        height: 34px !important;
+        min-width: 34px !important;
+        padding: 0 9px !important;
+    }
+
+    .nav-support-pill .support-text,
+    .nav-icon-toggle .toggle-label {
+        display: none !important;
+    }
+
+    #login-btn {
+        padding: 6px 9px !important;
+        font-size: 0.76rem !important;
+        white-space: nowrap !important;
+    }
+
+    .fishing-mode-toggle {
+        flex-wrap: wrap !important;
+        justify-content: center !important;
+        gap: 8px 10px !important;
+        padding: 8px 12px !important;
+        border-radius: 18px !important;
+        max-width: 100%;
+    }
+
+    .region-selector {
+        margin-right: 4px !important;
+        padding-right: 10px !important;
+    }
+
+    #region-btn-ie,
+    #region-btn-uk {
+        min-width: 60px !important;
+        height: 36px !important;
+        padding: 0 12px !important;
+        font-size: 0.86rem !important;
+    }
+}
+
+@media (max-width: 420px) {
+    .nav-title {
+        display: none !important;
+    }
+}

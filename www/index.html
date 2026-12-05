@@ -34,8 +34,8 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="style.css?v=4.0.0">
-  <link rel="stylesheet" href="theme-v4.css?v=4.0.0">
+  <link rel="stylesheet" href="style.css?v=4.0.1">
+  <link rel="stylesheet" href="theme-v4.css?v=4.0.1">
 
 
   <!-- Firebase SDK -->
@@ -205,14 +205,14 @@
       <div class="nav-right">
         <div class="nav-display-toggles" role="group" aria-label="Display settings">
           <button type="button" class="nav-icon-toggle" id="nav-theme-toggle" onclick="toggleSiteTheme()" title="Switch between Deep Atlantic Dark & Sunlight Light mode" aria-label="Toggle Light/Dark theme">
-            <span id="nav-theme-icon">☀️</span>
+            <span id="nav-theme-icon" class="nav-icon-emoji">☀️</span>
           </button>
           <button type="button" class="nav-icon-toggle" id="nav-cb-toggle" onclick="toggleColorBlindMode()" title="Toggle Colour-Blind Friendly Mode (Okabe–Ito high-contrast palette)" aria-label="Toggle Colour-Blind Friendly mode" aria-pressed="false">
-            <span>👁️</span><span class="toggle-label">CB</span>
+            <span class="nav-icon-emoji">👁️</span><span class="toggle-label">CB</span>
           </button>
         </div>
         <button onclick="window.open('https://www.buymeacoffee.com/AppDev21', '_blank')" class="nav-support-pill" title="Support Irish Fishing Hub">
-          <span>☕</span> <span class="support-text">Support</span>
+          <span class="nav-icon-emoji">☕</span> <span class="support-text">Support</span>
         </button>
         <div class="nav-auth">
           <button class="btn btn-sm btn-outline" id="login-btn" onclick="openAuthModal()">Login/Signup</button>
@@ -293,9 +293,9 @@
     <div class="fishing-mode-toggle-wrapper">
       <div class="fishing-mode-toggle" id="fishing-mode-toggle-container">
         <!-- Region Toggle -->
-        <div class="region-selector" style="display: flex; gap: 4px; margin-right: 12px; border-right: 1px solid rgba(255,255,255,0.1); padding-right: 12px;">
-           <button id="region-btn-ie" class="btn btn-sm btn-outline active" onclick="setRegion('IE')" style="padding: 2px 6px; font-size: 0.75rem; min-width: 38px; height: 28px;">🇮🇪 IE</button>
-           <button id="region-btn-uk" class="btn btn-sm btn-outline" onclick="setRegion('UK')" style="padding: 2px 6px; font-size: 0.75rem; min-width: 38px; height: 28px;">🇬🇧 UK</button>
+        <div class="region-selector">
+           <button id="region-btn-ie" class="btn btn-sm btn-outline active" onclick="setRegion('IE')">🇮🇪 IE</button>
+           <button id="region-btn-uk" class="btn btn-sm btn-outline" onclick="setRegion('UK')">🇬🇧 UK</button>
         </div>
         <span class="mode-label active" id="mode-label-sea">🌊 Sea</span>
         <label class="toggle-switch">
