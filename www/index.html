@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="style.css?v=3.5.6">
+  <link rel="stylesheet" href="style.css?v=3.5.7">
 
 
   <!-- Firebase SDK -->
@@ -144,28 +144,49 @@
   <!-- Navigation bar -->
   <nav class="navbar">
     <div class="nav-container">
-      <div class="nav-links">
+      <div class="nav-brand">
+        <a href="javascript:void(0)" onclick="showPage('home')" style="display:flex; align-items:center; text-decoration:none; color:inherit;">
+          <img src="assets/logo.png" alt="Logo" class="nav-logo-img"
+            style="height: 32px; width: 32px; margin-right: 8px;">
+          <span class="nav-title">Irish Fishing Hub</span>
+        </a>
+      </div>
+
+      <div class="nav-links" id="desktop-nav-links">
         <a href="javascript:void(0)" class="nav-link active" id="nav-home" onclick="showPage('home')">📊 Dashboard</a>
         <a href="javascript:void(0)" class="nav-link" id="nav-community" onclick="showPage('community')">👥 Community</a>
         <a href="javascript:void(0)" class="nav-link" id="nav-leaderboard" onclick="showPage('leaderboard')">🏆 Leaderboard</a>
-        <a href="species-hunt.html" class="nav-link" id="nav-species-hunt" style="color:#00d4ff; font-weight:700;">🎯 Species Hunt</a>
-        <a href="javascript:void(0)" class="nav-link" id="nav-guide" onclick="showPage('guide')">🎣 Beginner Guide</a>
-        <a href="javascript:void(0)" class="nav-link" id="nav-clubs" onclick="showPage('clubs')">🤝 Clubs</a>
         <a href="javascript:void(0)" class="nav-link" id="nav-marketplace" onclick="showPage('marketplace')">🛒 Marketplace</a>
-        <a href="javascript:void(0)" class="nav-link" id="nav-regulations" onclick="showPage('regulations')">⚖️ Regulations</a>
-        <a href="javascript:void(0)" class="nav-link" id="nav-sponsors" onclick="showPage('sponsors')">🤝 Partners</a>
-        <a href="javascript:void(0)" class="nav-link" id="nav-team" onclick="showPage('team')">⭐ IFH Team</a>
-        <a href="javascript:void(0)" class="nav-link" id="nav-directory" onclick="showPage('directory')">🏪 Shop Directory</a>
-        <a href="javascript:void(0)" class="nav-link" id="nav-species" onclick="showPage('species')">🐟 Species Guide</a>
-        <a href="javascript:void(0)" class="nav-link" id="nav-depth" onclick="showPage('depth')">📈 Depth Charts</a>
-        <a href="javascript:void(0)" class="nav-link admin-only" id="nav-admin" onclick="showPage('admin')" style="display: none;">🛡️
-          Admin</a>
-      </div>
+        <a href="species-hunt.html" class="nav-link nav-link-highlight" id="nav-species-hunt">🎯 Species Hunt</a>
 
-      <div class="nav-brand">
-        <img src="assets/logo.png" alt="Logo" class="nav-logo-img"
-          style="height: 32px; width: 32px; margin-right: 8px;">
-        <span class="nav-title">Irish Fishing Hub</span>
+        <div class="nav-dropdown" id="nav-dropdown-guides">
+          <button type="button" class="nav-link nav-dropdown-trigger" onclick="toggleNavDropdown('nav-dropdown-guides', event)" aria-expanded="false">
+            🧭 Guides <span class="nav-caret">▾</span>
+          </button>
+          <div class="nav-dropdown-menu">
+            <a href="javascript:void(0)" class="nav-dropdown-item" id="nav-species" onclick="showPage('species'); closeAllNavDropdowns()">🐟 Species Guide</a>
+            <a href="javascript:void(0)" class="nav-dropdown-item" id="nav-depth" onclick="showPage('depth'); closeAllNavDropdowns()">📈 Depth Charts</a>
+            <a href="javascript:void(0)" class="nav-dropdown-item" id="nav-directory" onclick="showPage('directory'); closeAllNavDropdowns()">🏪 Shop Directory</a>
+            <a href="javascript:void(0)" class="nav-dropdown-item" id="nav-guide" onclick="showPage('guide'); closeAllNavDropdowns()">🎣 Beginner Guide</a>
+            <a href="javascript:void(0)" class="nav-dropdown-item" id="nav-regulations" onclick="showPage('regulations'); closeAllNavDropdowns()">⚖️ Regulations</a>
+            <a href="articles.html" class="nav-dropdown-item">📝 Fishing Blog</a>
+          </div>
+        </div>
+
+        <div class="nav-dropdown" id="nav-dropdown-more">
+          <button type="button" class="nav-link nav-dropdown-trigger" onclick="toggleNavDropdown('nav-dropdown-more', event)" aria-expanded="false">
+            🤝 More <span class="nav-caret">▾</span>
+          </button>
+          <div class="nav-dropdown-menu">
+            <a href="javascript:void(0)" class="nav-dropdown-item" id="nav-clubs" onclick="showPage('clubs'); closeAllNavDropdowns()">🤝 Clubs</a>
+            <a href="javascript:void(0)" class="nav-dropdown-item" id="nav-team" onclick="showPage('team'); closeAllNavDropdowns()">⭐ IFH Team</a>
+            <a href="javascript:void(0)" class="nav-dropdown-item" id="nav-sponsors" onclick="showPage('sponsors'); closeAllNavDropdowns()">🤝 Partners</a>
+            <a href="about.html" class="nav-dropdown-item">ℹ️ About Us</a>
+            <a href="contact.html" class="nav-dropdown-item">💬 Contact</a>
+          </div>
+        </div>
+
+        <a href="javascript:void(0)" class="nav-link admin-only" id="nav-admin" onclick="showPage('admin')" style="display: none;">🛡️ Admin</a>
       </div>
 
       <div class="nav-right">
@@ -1182,7 +1203,10 @@
 
       <!-- My Stats Card -->
       <div id="profile-stats-card" style="margin-top: 15px; background: linear-gradient(135deg, rgba(0,212,255,0.06), rgba(0,136,255,0.04)); border: 1px solid rgba(0,212,255,0.15); border-radius: 12px; padding: 14px 16px;">
-        <div style="font-size: 0.75rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 12px;">📊 My Stats</div>
+        <div style="font-size: 0.75rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
+          <span>📊 My Stats</span>
+          <span id="stat-species-pill" style="font-size: 0.72rem; color: #00d4ff; font-weight: 600; text-transform: none;">0 Species Logged</span>
+        </div>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
           <div style="text-align: center; background: rgba(0,0,0,0.2); border-radius: 8px; padding: 10px 6px;">
             <div id="stat-posts" style="font-size: 1.6rem; font-weight: 800; color: var(--accent-primary);">0</div>
@@ -1199,6 +1223,17 @@
           <div style="text-align: center; background: rgba(0,0,0,0.2); border-radius: 8px; padding: 10px 6px;">
             <div id="stat-joined" style="font-size: 1rem; font-weight: 700; color: var(--accent-success);">–</div>
             <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;">Member Since</div>
+          </div>
+        </div>
+
+        <!-- Personal Bests (PB) Tracker -->
+        <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08);">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+            <span style="font-size: 0.75rem; font-weight: 700; color: #FFD700; text-transform: uppercase; letter-spacing: 0.06em;">🏆 Personal Bests (PB)</span>
+            <button type="button" class="btn btn-sm btn-outline" style="padding: 2px 8px; font-size: 0.72rem; border-color: rgba(255,215,0,0.5); color: #FFD700;" onclick="addProfilePB()">+ Add PB</button>
+          </div>
+          <div id="profile-pbs-container" style="display: flex; flex-wrap: wrap; gap: 6px;">
+            <span style="color: var(--text-muted); font-size: 0.78rem;">No Personal Bests added yet.</span>
           </div>
         </div>
       </div>
@@ -1462,17 +1497,42 @@
       </div>
 
       <!-- Marketplace Search & Filters -->
-      <div style="max-width: 480px; margin: 0 auto 16px; position: relative;">
-        <input type="text" id="marketplace-search-input" class="auth-input" placeholder="🔍 Search tackle, rods, reels, brands..." oninput="handleMarketplaceSearch(this.value)" style="border-radius: 25px; padding: 10px 20px; width: 100%; box-shadow: 0 2px 10px rgba(0,0,0,0.2);">
+      <div class="marketplace-toolbar">
+        <div style="flex: 1; min-width: 240px; position: relative;">
+          <input type="text" id="marketplace-search-input" class="auth-input" placeholder="🔍 Search tackle, rods, reels, brands..." oninput="handleMarketplaceSearch(this.value)" style="border-radius: 25px; padding: 10px 20px; width: 100%; margin: 0; box-shadow: 0 2px 10px rgba(0,0,0,0.2);">
+        </div>
+        <select id="marketplace-condition-filter" class="auth-input marketplace-select" onchange="handleMarketplaceConditionChange(this.value)">
+          <option value="all">All Conditions</option>
+          <option value="New">New</option>
+          <option value="Like New">Like New</option>
+          <option value="Good">Good</option>
+          <option value="Used">Used</option>
+        </select>
+        <select id="marketplace-sort-select" class="auth-input marketplace-select" onchange="handleMarketplaceSortChange(this.value)">
+          <option value="newest">Sort: Newest</option>
+          <option value="price-asc">Price: Low to High</option>
+          <option value="price-desc">Price: High to Low</option>
+        </select>
       </div>
 
-      <div class="marketplace-filters" style="display: flex; gap: 10px; margin-bottom: 20px; justify-content: center; flex-wrap: wrap;">
+      <div class="marketplace-filters" style="display: flex; gap: 10px; margin-bottom: 14px; justify-content: center; flex-wrap: wrap;">
         <button class="btn active" id="btn-market-all" onclick="filterMarketplace('all')" style="border-radius: 20px;">All</button>
         <button class="btn btn-outline" id="btn-market-rods" onclick="filterMarketplace('Rods')" style="border-radius: 20px;">Rods</button>
         <button class="btn btn-outline" id="btn-market-reels" onclick="filterMarketplace('Reels')" style="border-radius: 20px;">Reels</button>
         <button class="btn btn-outline" id="btn-market-lures" onclick="filterMarketplace('Lures & Tackle')" style="border-radius: 20px;">Lures & Tackle</button>
         <button class="btn btn-outline" id="btn-market-clothing" onclick="filterMarketplace('Clothing')" style="border-radius: 20px;">Clothing</button>
         <button class="btn btn-outline" id="btn-market-other" onclick="filterMarketplace('Other')" style="border-radius: 20px;">Other</button>
+      </div>
+
+      <div class="marketplace-subbar">
+        <span id="marketplace-results-count" style="font-size: 0.85rem; color: var(--text-muted);">Loading listings...</span>
+        <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+          <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--text-secondary); cursor: pointer;">
+            <input type="checkbox" id="marketplace-hide-sold" onchange="handleMarketplaceHideSold(this.checked)">
+            Hide Sold
+          </label>
+          <button type="button" class="btn btn-sm btn-outline" id="btn-market-mine" onclick="toggleMyMarketplaceListings()" style="border-radius: 16px; padding: 4px 12px; font-size: 0.8rem; display: none;">My Listings</button>
+        </div>
       </div>
 
       <div class="marketplace-grid" id="marketplace-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px;">
@@ -1656,38 +1716,6 @@
       </div>
     </div>
   </div>
-
-  <!-- Species Guide Page -->
-  <main class="page" id="page-species" style="display: none;">
-    <div class="species-container">
-      <div class="species-hero">
-        <h1>🐟 Species Guide</h1>
-        <p>Browse Ireland's marine & freshwater life</p>
-      </div>
-
-
-
-      <!-- Species Gallery -->
-      <div class="species-gallery-section">
-        <div class="species-gallery-header">
-          <h2>📚 Irish Species Gallery</h2>
-          <div class="species-search-wrapper">
-            <input type="text" class="species-search-input" placeholder="🔍 Search species by name, habitat..."
-              oninput="filterSpeciesGallery(this.value)">
-          </div>
-          <div class="species-filter-tabs">
-            <button class="species-tab active" onclick="filterSpeciesByCategory('all', this)">All</button>
-            <button class="species-tab" onclick="filterSpeciesByCategory('sea', this)">🌊 Sea Fish</button>
-            <button class="species-tab" onclick="filterSpeciesByCategory('freshwater', this)">🏞️ Freshwater</button>
-            <button class="species-tab" onclick="filterSpeciesByCategory('shellfish', this)">🦀 Shellfish</button>
-          </div>
-        </div>
-        <div class="species-gallery-grid" id="species-gallery-grid">
-          <!-- Cards will be rendered by JavaScript -->
-        </div>
-      </div>
-    </div>
-  </main>
 
   <!-- Admin Dashboard Page -->
   <main class="page" id="page-admin" style="display: none;">
@@ -2270,6 +2298,13 @@
           <h4 class="section-title">Earned Badges</h4>
           <div class="badges-flex" id="public-profile-badges">
             <!-- Badges injected here -->
+          </div>
+        </div>
+
+        <div class="profile-badges-section" id="public-profile-pbs-container" style="display: none; margin-top: 14px;">
+          <h4 class="section-title">🏆 Personal Bests</h4>
+          <div class="badges-flex" id="public-profile-pbs" style="display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;">
+            <!-- PBs injected here -->
           </div>
         </div>
       </div>
@@ -2996,9 +3031,10 @@
   <script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.min.js"></script>
   <script src="https://js.stripe.com/v3/"></script>
   <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.2/dist/browser-image-compression.js"></script>
-  <script src="app.js?v=3.5.6"></script>
-  <script src="sponsors.js"></script>
-  <script src="team.js"></script>
+  <script src="app.js?v=3.5.7"></script>
+  <script src="marketplace.js?v=3.5.7"></script>
+  <script src="sponsors.js?v=3.5.7"></script>
+  <script src="team.js?v=3.5.7"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

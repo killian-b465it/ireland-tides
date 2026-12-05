@@ -1,63 +1,149 @@
 {
   "rules": {
+    "usersByAuthUid": {
+      "$authUid": {
+        ".read": "auth != null && auth.uid === $authUid",
+        ".write": "auth != null && auth.uid === $authUid && (!data.exists() || data.val() === newData.val()) && newData.isString() && root.child('users').child(newData.val()).exists() && (root.child('users').child(newData.val()).child('authUid').val() === auth.uid || root.child('users').child(newData.val()).child('email').val() === auth.token.email)"
+      }
+    },
     "locations": {
       ".read": true,
-      ".write": "auth != null"
+      ".write": "auth != null && (auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('usersByAuthUid').child(auth.uid).exists() && root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin'))"
     },
     "users": {
       ".indexOn": ["email", "name", "authUid"],
       ".read": "auth != null || (query.orderByChild == 'email' && query.equalTo != null) || (query.orderByChild == 'name' && query.equalTo != null)",
       "$uid": {
-        ".write": "auth != null"
+        ".write": "auth != null && (auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('usersByAuthUid').child(auth.uid).exists() && root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin') || (newData.exists() && (root.child('users').child(auth.uid).child('role').val() === 'moderator' || (root.child('usersByAuthUid').child(auth.uid).exists() && root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'moderator') || $uid === auth.uid || data.child('authUid').val() === auth.uid || (data.exists() && data.child('email').val() === auth.token.email) || (!data.exists() && newData.child('authUid').val() === auth.uid && newData.child('email').val() === auth.token.email))))",
+        "role": {
+          ".validate": "(auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('usersByAuthUid').child(auth.uid).exists() && root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin')) || (!data.exists() && newData.val() === 'member') || (data.exists() && newData.val() === data.val())"
+        },
+        "isAdmin": {
+          ".validate": "(auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('usersByAuthUid').child(auth.uid).exists() && root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin')) || (!data.exists() && newData.val() === false) || (data.exists() && newData.val() === data.val())"
+        },
+        "isModerator": {
+          ".validate": "(auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('usersByAuthUid').child(auth.uid).exists() && root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin')) || (!data.exists() && newData.val() === false) || (data.exists() && newData.val() === data.val())"
+        },
+        "badges": {
+          ".validate": "(auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('usersByAuthUid').child(auth.uid).exists() && root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin')) || (data.exists() && newData.val() === data.val())"
+        },
+        "active": {
+          ".validate": "(auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'moderator' || (root.child('usersByAuthUid').child(auth.uid).exists() && (root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin' || root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'moderator'))) || (!data.exists() && newData.val() === true) || (data.exists() && newData.val() === data.val())"
+        },
+        "strikes": {
+          ".validate": "(auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'moderator' || (root.child('usersByAuthUid').child(auth.uid).exists() && (root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin' || root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'moderator'))) || (data.exists() && newData.val() === data.val())"
+        },
+        "strikeCount": {
+          ".validate": "(auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'moderator' || (root.child('usersByAuthUid').child(auth.uid).exists() && (root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin' || root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'moderator'))) || (!data.exists() && newData.val() === 0) || (data.exists() && newData.val() === data.val())"
+        },
+        "messages": {
+          "$chatId": {
+            ".write": "auth != null"
+          }
+        },
+        "notifications": {
+          "$notifId": {
+            ".write": "auth != null"
+          }
+        }
       }
     },
     "catches": {
       ".read": true,
-      ".write": "auth != null"
+      "$catchId": {
+        ".write": "auth != null && (!data.exists() || data.child('authorId').val() === auth.uid || data.child('userId').val() === auth.uid || (root.child('usersByAuthUid').child(auth.uid).exists() && (data.child('authorId').val() === root.child('usersByAuthUid').child(auth.uid).val() || data.child('userId').val() === root.child('usersByAuthUid').child(auth.uid).val())) || auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'moderator' || (root.child('usersByAuthUid').child(auth.uid).exists() && (root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin' || root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'moderator')))",
+        "likes": {
+          ".write": "auth != null"
+        },
+        "likedBy": {
+          ".write": "auth != null"
+        },
+        "comments": {
+          ".write": "auth != null"
+        },
+        "isPinned": {
+          ".validate": "(auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'moderator' || (root.child('usersByAuthUid').child(auth.uid).exists() && (root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin' || root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'moderator'))) || (!data.exists() && newData.val() === false) || (data.exists() && newData.val() === data.val())"
+        }
+      }
     },
     "system": {
-      ".read": "auth != null",
-      ".write": "auth != null"
+      ".read": "auth != null && (auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'moderator' || (root.child('usersByAuthUid').child(auth.uid).exists() && (root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin' || root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'moderator')))",
+      ".write": "auth != null && (auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('usersByAuthUid').child(auth.uid).exists() && root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin'))",
+      "moderationAuditLog": {
+        ".write": "auth != null && (auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'moderator' || (root.child('usersByAuthUid').child(auth.uid).exists() && (root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin' || root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'moderator')))"
+      },
+      "moderatorRequests": {
+        ".write": "auth != null && (auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'moderator' || (root.child('usersByAuthUid').child(auth.uid).exists() && (root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin' || root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'moderator')))"
+      },
+      "ticketMeta": {
+        ".write": "auth != null && (auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'moderator' || (root.child('usersByAuthUid').child(auth.uid).exists() && (root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin' || root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'moderator')))"
+      }
     },
     "sponsors": {
       ".read": true,
-      ".write": "auth != null"
+      ".write": "auth != null && (auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('usersByAuthUid').child(auth.uid).exists() && root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin'))"
     },
     "support_messages": {
-      ".read": "auth != null",
+      ".indexOn": ["userId"],
+      ".read": "auth != null && (auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'moderator' || (root.child('usersByAuthUid').child(auth.uid).exists() && (root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin' || root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'moderator')) || (query.orderByChild == 'userId' && (query.equalTo == auth.uid || (root.child('usersByAuthUid').child(auth.uid).exists() && query.equalTo == root.child('usersByAuthUid').child(auth.uid).val()))))",
       "$msgId": {
-        ".write": "auth != null || (!data.exists() && newData.child('from').val() === 'visitor')"
+        ".write": "(!data.exists() && newData.child('from').val() === 'visitor') || (auth != null && (auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'moderator' || (root.child('usersByAuthUid').child(auth.uid).exists() && (root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin' || root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'moderator')) || (!data.exists() && (newData.child('userId').val() === auth.uid || (root.child('usersByAuthUid').child(auth.uid).exists() && newData.child('userId').val() === root.child('usersByAuthUid').child(auth.uid).val()))) || (data.exists() && newData.exists() && (data.child('userId').val() === auth.uid || (root.child('usersByAuthUid').child(auth.uid).exists() && data.child('userId').val() === root.child('usersByAuthUid').child(auth.uid).val())))))"
       }
     },
     "reportedComments": {
-      ".read": "auth != null",
-      ".write": "auth != null"
+      ".read": "auth != null && (auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'moderator' || (root.child('usersByAuthUid').child(auth.uid).exists() && (root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin' || root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'moderator')))",
+      "$reportId": {
+        ".write": "auth != null && (!data.exists() || auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'moderator' || (root.child('usersByAuthUid').child(auth.uid).exists() && (root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin' || root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'moderator')))"
+      }
     },
     "analytics": {
       "daily_hits": {
         ".read": true,
-        ".write": true
+        "$day": {
+          ".write": "newData.isNumber()"
+        }
       }
     },
     "blogPosts": {
       ".read": true,
-      ".write": "auth != null"
+      ".write": "auth != null && (auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('usersByAuthUid').child(auth.uid).exists() && root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin'))"
     },
     "clubs": {
       ".read": true,
-      ".write": "auth != null"
+      "$clubId": {
+        ".write": "auth != null && (!data.exists() || data.child('ownerId').val() === auth.uid || (root.child('usersByAuthUid').child(auth.uid).exists() && data.child('ownerId').val() === root.child('usersByAuthUid').child(auth.uid).val()) || auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'moderator' || (root.child('usersByAuthUid').child(auth.uid).exists() && (root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin' || root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'moderator')))",
+        "status": {
+          ".validate": "(auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'moderator' || (root.child('usersByAuthUid').child(auth.uid).exists() && (root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin' || root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'moderator'))) || (!data.exists() && newData.val() === 'pending') || (data.exists() && newData.val() === data.val())"
+        },
+        "members": {
+          ".write": "auth != null"
+        },
+        "chat": {
+          ".write": "auth != null"
+        },
+        "catches": {
+          ".write": "auth != null"
+        },
+        "events": {
+          ".write": "auth != null"
+        }
+      }
     },
     "teamMembers": {
       ".read": true,
-      ".write": "auth != null"
+      ".write": "auth != null && (auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('usersByAuthUid').child(auth.uid).exists() && root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin'))"
     },
     "marketplace": {
       ".read": true,
-      ".write": "auth != null"
+      "$listingId": {
+        ".write": "auth != null && (!data.exists() || data.child('sellerId').val() === auth.uid || data.child('sellerEmail').val() === auth.token.email || (root.child('usersByAuthUid').child(auth.uid).exists() && data.child('sellerId').val() === root.child('usersByAuthUid').child(auth.uid).val()) || auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'moderator' || (root.child('usersByAuthUid').child(auth.uid).exists() && (root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin' || root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'moderator')))"
+      }
     },
     "chats": {
-      ".read": "auth != null",
-      ".write": "auth != null"
+      "$chatId": {
+        ".read": "auth != null && ($chatId.contains(auth.uid) || (root.child('usersByAuthUid').child(auth.uid).exists() && $chatId.contains(root.child('usersByAuthUid').child(auth.uid).val())) || auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('usersByAuthUid').child(auth.uid).exists() && root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin'))",
+        ".write": "auth != null && ($chatId.contains(auth.uid) || (root.child('usersByAuthUid').child(auth.uid).exists() && $chatId.contains(root.child('usersByAuthUid').child(auth.uid).val())) || auth.token.email === 'info@irishfishinghub.com' || auth.token.email === 'irishfishinghub@gmail.com' || root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('usersByAuthUid').child(auth.uid).exists() && root.child('users').child(root.child('usersByAuthUid').child(auth.uid).val()).child('role').val() === 'admin'))"
+      }
     }
   }
 }

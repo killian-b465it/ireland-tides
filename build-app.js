@@ -4,33 +4,39 @@ const path = require('path');
 const sourceDir = __dirname;
 const targetDir = path.join(__dirname, 'www');
 
-// Create www directory if it doesn't exist
-if (!fs.existsSync(targetDir)){
-    fs.mkdirSync(targetDir);
-}
-
-// Folders and specific files to include in the build
+// Explicit allowlist of production folders and files for the Capacitor / web bundle
+// (Prevents marketing mockups, ad templates, or dev scripts from being shipped)
 const includeItems = [
     'assets',
     'articles',
-    'app.js',
-    'team.js',
+    'api',
     'index.html',
+    'about.html',
+    'contact.html',
+    'articles.html',
+    'article-view.html',
+    'species-hunt.html',
+    'privacy.html',
+    'terms.html',
+    'app.js',
+    'admin.js',
+    'marketplace.js',
+    'team.js',
+    'sponsors.js',
     'loading.css',
     'style.css',
-    'sponsors.js',
-    'api',
     'manifest.json',
-    'sw.js'
+    'sw.js',
+    'robots.txt',
+    'sitemap.xml',
+    'ads.txt'
 ];
 
-// Add any other .html files found in the root
-const files = fs.readdirSync(sourceDir);
-files.forEach(file => {
-    if (file.endsWith('.html') && !includeItems.includes(file)) {
-        includeItems.push(file);
-    }
-});
+// Recreate www/ cleanly so stale/removed files don't linger in mobile builds
+if (fs.existsSync(targetDir)) {
+    fs.rmSync(targetDir, { recursive: true, force: true });
+}
+fs.mkdirSync(targetDir, { recursive: true });
 
 function copyRecursiveSync(src, dest) {
     const exists = fs.existsSync(src);
@@ -38,7 +44,7 @@ function copyRecursiveSync(src, dest) {
     const isDirectory = exists && stats.isDirectory();
     if (isDirectory) {
         if (!fs.existsSync(dest)) {
-            fs.mkdirSync(dest);
+            fs.mkdirSync(dest, { recursive: true });
         }
         fs.readdirSync(src).forEach(function(childItemName) {
             copyRecursiveSync(path.join(src, childItemName), path.join(dest, childItemName));
@@ -57,4 +63,4 @@ includeItems.forEach(item => {
     }
 });
 
-console.log('Build complete. Files copied to www/');
+console.log('Build complete. Production files copied cleanly to www/');

@@ -1,10 +1,11 @@
-const CACHE_NAME = 'irish-fishing-hub-v3.5.6';
+const CACHE_NAME = 'irish-fishing-hub-v3.5.7';
 
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/style.css',
   '/app.js',
+  '/marketplace.js',
   '/team.js',
   '/sponsors.js',
   '/manifest.json',
