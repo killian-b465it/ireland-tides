@@ -175,13 +175,88 @@ window.loadAdminSponsors = () => {
   `).join('');
 };
 
+let uploadedSponsorLogoData = null;
+
+function setSponsorLogoPreview(src) {
+    const wrap = document.getElementById('sponsor-logo-preview-wrap');
+    const img = document.getElementById('sponsor-logo-preview');
+    if (!wrap || !img) return;
+    if (src) {
+        img.src = src;
+        wrap.style.display = 'flex';
+    } else {
+        img.src = '';
+        wrap.style.display = 'none';
+    }
+}
+
+window.handleSponsorLogoUpload = (input) => {
+    const file = input && input.files && input.files[0];
+    if (!file) return;
+    const isPngOrWebp = file.type === 'image/png' || file.type === 'image/webp';
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+            const maxDim = 600;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+                const ratio = Math.min(maxDim / w, maxDim / h);
+                w = Math.round(w * ratio);
+                h = Math.round(h * ratio);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            // Preserve transparency for PNG/WebP logos; use compact JPEG for photos
+            uploadedSponsorLogoData = isPngOrWebp
+                ? canvas.toDataURL('image/png')
+                : canvas.toDataURL('image/jpeg', 0.85);
+            const urlInput = document.getElementById('sponsor-logo-url');
+            if (urlInput) urlInput.value = '';
+            setSponsorLogoPreview(uploadedSponsorLogoData);
+        };
+        img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+};
+
+window.handleSponsorLogoUrlInput = (val) => {
+    const trimmed = (val || '').trim();
+    if (trimmed) {
+        uploadedSponsorLogoData = null;
+        const fileIn = document.getElementById('sponsor-logo-file');
+        if (fileIn) fileIn.value = '';
+        setSponsorLogoPreview(trimmed);
+    } else if (!uploadedSponsorLogoData) {
+        setSponsorLogoPreview('');
+    }
+};
+
+window.clearSponsorLogoUpload = () => {
+    uploadedSponsorLogoData = null;
+    const fileIn = document.getElementById('sponsor-logo-file');
+    const urlIn = document.getElementById('sponsor-logo-url');
+    if (fileIn) fileIn.value = '';
+    if (urlIn) urlIn.value = '';
+    setSponsorLogoPreview('');
+};
+
 // Open add sponsor modal
 window.openAddSponsorModal = () => {
     editingSponsorId = null;
-    document.getElementById('sponsor-modal-title').textContent = '➕ Add New Sponsor';
-    document.getElementById('save-sponsor-btn').textContent = 'Add Sponsor';
+    uploadedSponsorLogoData = null;
+    document.getElementById('sponsor-modal-title').textContent = '➕ Add New Partner';
+    document.getElementById('save-sponsor-btn').textContent = 'Add Partner';
     document.getElementById('sponsor-name-input').value = '';
     document.getElementById('sponsor-logo-url').value = '';
+    const fileIn = document.getElementById('sponsor-logo-file');
+    if (fileIn) fileIn.value = '';
+    setSponsorLogoPreview('');
     document.getElementById('sponsor-email-input').value = '';
     document.getElementById('sponsor-phone-input').value = '';
     document.getElementById('sponsor-website-input').value = '';
@@ -195,10 +270,23 @@ window.editSponsor = (sponsorId) => {
     if (!sponsor) return;
 
     editingSponsorId = sponsorId;
-    document.getElementById('sponsor-modal-title').textContent = '✏️ Edit Sponsor';
+    document.getElementById('sponsor-modal-title').textContent = '✏️ Edit Partner';
     document.getElementById('save-sponsor-btn').textContent = 'Save Changes';
     document.getElementById('sponsor-name-input').value = sponsor.name;
-    document.getElementById('sponsor-logo-url').value = sponsor.logoUrl || '';
+    const fileIn = document.getElementById('sponsor-logo-file');
+    if (fileIn) fileIn.value = '';
+
+    const existingLogo = sponsor.logoUrl || '';
+    if (existingLogo.startsWith('data:image/')) {
+        uploadedSponsorLogoData = existingLogo;
+        document.getElementById('sponsor-logo-url').value = '';
+        setSponsorLogoPreview(existingLogo);
+    } else {
+        uploadedSponsorLogoData = null;
+        document.getElementById('sponsor-logo-url').value = existingLogo;
+        setSponsorLogoPreview(existingLogo);
+    }
+
     document.getElementById('sponsor-email-input').value = sponsor.email || '';
     document.getElementById('sponsor-phone-input').value = sponsor.phone || '';
     document.getElementById('sponsor-website-input').value = sponsor.websiteUrl || '';
@@ -210,33 +298,37 @@ window.editSponsor = (sponsorId) => {
 window.closeSponsorModal = () => {
     document.getElementById('sponsor-modal').style.display = 'none';
     editingSponsorId = null;
+    uploadedSponsorLogoData = null;
 };
 
 // Save sponsor (add or update)
 window.saveSponsor = async () => {
     const name = document.getElementById('sponsor-name-input').value.trim();
-    const logoUrl = document.getElementById('sponsor-logo-url').value.trim();
+    const pastedLogoUrl = document.getElementById('sponsor-logo-url').value.trim();
+    const logoUrl = uploadedSponsorLogoData || pastedLogoUrl;
     const email = document.getElementById('sponsor-email-input').value.trim();
     const phone = document.getElementById('sponsor-phone-input').value.trim();
     const websiteUrl = document.getElementById('sponsor-website-input').value.trim();
     const description = document.getElementById('sponsor-description-input').value.trim();
 
     if (!name) {
-        alert('Please enter a sponsor name');
+        alert('Please enter a partner name');
         return;
     }
 
     if (!logoUrl) {
-        alert('Please provide a logo URL');
+        alert('Please upload a partner logo image or paste a logo URL');
         return;
     }
 
-    // Basic URL validation
+    // Validate URLs (allow data:image/... for uploaded logos)
     try {
-        new URL(logoUrl);
+        if (!logoUrl.startsWith('data:image/')) {
+            new URL(logoUrl);
+        }
         if (websiteUrl) new URL(websiteUrl);
     } catch (e) {
-        alert('Please enter valid URLs');
+        alert('Please enter valid URLs (e.g. https://example.com)');
         return;
     }
 

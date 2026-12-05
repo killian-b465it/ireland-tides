@@ -946,3 +946,350 @@ html[data-theme="light"] .welcome-text {
         display: none !important;
     }
 }
+
+
+/* ============================================================
+   13. LEAFLET FROSTED GLASS POPUPS & MARINE KPI CARDS (v4.1.0)
+   ============================================================ */
+.leaflet-popup-content-wrapper {
+    background: var(--bg-card-elevated) !important;
+    color: var(--text-main) !important;
+    border: 1px solid var(--border-strong) !important;
+    border-radius: 14px !important;
+    box-shadow: var(--shadow-lg), var(--inner-highlight) !important;
+    backdrop-filter: blur(16px) !important;
+    -webkit-backdrop-filter: blur(16px) !important;
+    padding: 4px !important;
+}
+
+.leaflet-popup-tip {
+    background: var(--bg-card) !important;
+    border: 1px solid var(--border-strong) !important;
+    box-shadow: none !important;
+}
+
+.leaflet-popup-close-button {
+    color: var(--text-secondary) !important;
+    font-size: 18px !important;
+    top: 8px !important;
+    right: 8px !important;
+}
+
+.leaflet-popup-close-button:hover {
+    color: var(--accent-primary) !important;
+}
+
+.leaflet-popup-content {
+    margin: 12px 14px !important;
+    color: var(--text-main) !important;
+    line-height: 1.45 !important;
+}
+
+.leaflet-popup-content strong,
+.leaflet-popup-content h3,
+.leaflet-popup-content h4 {
+    color: var(--text-primary) !important;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+}
+
+.leaflet-popup-content a.directions-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 8px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+    color: #041220 !important;
+    font-weight: 700;
+    font-size: 0.8rem;
+    text-decoration: none;
+}
+
+html[data-theme="light"] .leaflet-popup-content a.directions-btn {
+    color: #ffffff !important;
+}
+
+/* Marine KPI Tiles (Weather, Swell, Tide, Solunar, Conditions) */
+.weather-item,
+.swell-stat,
+.tide-stat,
+.condition-factor,
+.solunar-stat-box {
+    background: var(--bg-surface-subtle) !important;
+    border: 1px solid var(--border-glass) !important;
+    border-radius: 12px !important;
+    padding: 10px 12px !important;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.weather-item:hover,
+.swell-stat:hover,
+.condition-factor:hover {
+    border-color: var(--border-strong) !important;
+}
+
+.weather-temp {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.03em;
+    color: var(--text-primary) !important;
+}
+
+.weather-value,
+.swell-stat-value,
+.conditions-score-value,
+.solunar-dial-percent {
+    font-family: 'JetBrains Mono', monospace !important;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary) !important;
+}
+
+.weather-label,
+.swell-stat-label,
+.conditions-desc {
+    color: var(--text-secondary) !important;
+}
+
+.tide-item,
+.tide-time-row {
+    background: var(--bg-surface-subtle) !important;
+    border: 1px solid var(--border-glass) !important;
+    border-radius: 10px !important;
+    margin-bottom: 6px;
+}
+
+/* Swell safety adapts to Colour-Blind & Light modes */
+.swell-safe .swell-safety-status    { color: var(--accent-success) !important; }
+.swell-caution .swell-safety-status { color: var(--accent-warning) !important; }
+.swell-danger .swell-safety-status  { color: var(--accent-danger) !important; }
+
+/* ============================================================
+   14. LEADERBOARD PODIUM & COMMUNITY CATCH FEED POLISH
+   ============================================================ */
+.podium-place {
+    background: var(--bg-card-elevated) !important;
+    border: 1px solid var(--border-glass) !important;
+    border-radius: 18px !important;
+    box-shadow: var(--shadow-card), var(--inner-highlight) !important;
+    transition: transform 0.22s ease, box-shadow 0.22s ease !important;
+}
+
+.podium-place:hover {
+    transform: translateY(-5px) !important;
+}
+
+.podium-place.first {
+    border-color: rgba(250, 204, 21, 0.55) !important;
+    box-shadow: 0 12px 34px -8px rgba(250, 204, 21, 0.25), var(--inner-highlight) !important;
+}
+
+.podium-place.second {
+    border-color: rgba(203, 213, 225, 0.45) !important;
+}
+
+.podium-place.third {
+    border-color: rgba(217, 119, 6, 0.45) !important;
+}
+
+.podium-name,
+.leaderboard-item-name {
+    color: var(--text-primary) !important;
+    font-weight: 700 !important;
+}
+
+.podium-score,
+.leaderboard-item-score {
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--accent-primary) !important;
+    font-weight: 700 !important;
+}
+
+.leaderboard-item {
+    background: var(--bg-card-elevated) !important;
+    border: 1px solid var(--border-glass) !important;
+    border-radius: 12px !important;
+    transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+.leaderboard-item:hover {
+    transform: translateX(3px);
+    border-color: var(--border-strong) !important;
+}
+
+/* Community Catch Cards */
+.catch-card {
+    padding: 16px !important;
+    margin-bottom: 14px !important;
+}
+
+.catch-card img.catch-image,
+.catch-card .catch-photos img {
+    border-radius: 12px !important;
+    border: 1px solid var(--border-glass);
+}
+
+.catch-card-actions {
+    border-top: 1px solid var(--border-glass) !important;
+    padding-top: 10px !important;
+    margin-top: 10px !important;
+}
+
+/* ============================================================
+   15. SPECIES GUIDE ("IN SEASON NOW") & SHOP DIRECTORY POLISH
+   ============================================================ */
+.species-card {
+    overflow: hidden;
+}
+
+.species-card-image {
+    aspect-ratio: 16 / 10;
+    height: auto !important;
+    min-height: 155px;
+}
+
+.species-in-season-badge {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: rgba(6, 14, 26, 0.82);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--accent-success);
+    color: var(--accent-success);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    z-index: 3;
+}
+
+html[data-theme="light"] .species-in-season-badge {
+    background: rgba(255, 255, 255, 0.94);
+    box-shadow: 0 4px 12px rgba(15, 35, 60, 0.14);
+}
+
+.species-tab {
+    border-radius: var(--radius-pill) !important;
+    border: 1px solid var(--border-glass) !important;
+    background: var(--bg-surface-subtle) !important;
+    color: var(--text-secondary) !important;
+    font-weight: 600 !important;
+}
+
+.species-tab.active {
+    background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary)) !important;
+    color: #041220 !important;
+    border-color: transparent !important;
+}
+
+html[data-theme="light"] .species-tab.active {
+    color: #ffffff !important;
+}
+
+/* Shop Directory County Accordions */
+.county-group {
+    background: var(--bg-card-elevated) !important;
+    border: 1px solid var(--border-glass) !important;
+    border-radius: 14px !important;
+    overflow: hidden;
+    box-shadow: var(--shadow-card);
+}
+
+.county-header {
+    color: var(--text-primary) !important;
+    transition: background 0.18s ease;
+}
+
+.county-header:hover {
+    background: var(--bg-surface-subtle) !important;
+}
+
+/* ============================================================
+   16. BLOG GRID & STANDALONE CONTENT PAGES (UNIFIED v4 THEME)
+   ============================================================ */
+.blog-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 18px;
+}
+
+@media (max-width: 640px) {
+    .blog-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.article-card {
+    background: var(--bg-card-elevated) !important;
+    border: 1px solid var(--border-glass) !important;
+    border-radius: 16px !important;
+    box-shadow: var(--shadow-card), var(--inner-highlight) !important;
+    padding: 22px !important;
+    transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease !important;
+    display: flex !important;
+    flex-direction: column;
+    text-decoration: none;
+    color: inherit;
+}
+
+.article-card:hover {
+    transform: translateY(-4px) !important;
+    border-color: var(--border-strong) !important;
+    box-shadow: var(--shadow-lg), var(--inner-highlight) !important;
+}
+
+.article-card h2 {
+    color: var(--accent-primary) !important;
+    font-size: 1.2rem !important;
+    line-height: 1.35;
+}
+
+.article-card p {
+    color: var(--text-secondary) !important;
+}
+
+.article-date {
+    color: var(--text-muted) !important;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.76rem !important;
+    letter-spacing: 0.02em;
+}
+
+.callout {
+    background: rgba(34, 211, 238, 0.10) !important;
+    border-left: 4px solid var(--accent-primary) !important;
+    border-radius: 10px !important;
+    color: var(--text-main) !important;
+}
+
+.callout p {
+    color: var(--text-main) !important;
+}
+
+/* Partner Logo Upload Box */
+.partner-logo-upload-box {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1.5px dashed var(--border-strong);
+    background: var(--bg-surface-subtle);
+}
+
+.partner-logo-preview-wrap {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.22);
+    border: 1px solid var(--border-glass);
+}
+
+html[data-theme="light"] .partner-logo-preview-wrap {
+    background: #eef4fa;
+}

@@ -23,6 +23,7 @@ const includeItems = [
     'marketplace.js',
     'team.js',
     'sponsors.js',
+    'theme-toggle.js',
     'loading.css',
     'style.css',
     'theme-v4.css',

@@ -847,7 +847,7 @@ window.ensureAdminModuleLoaded = () => {
   if (_adminModulePromise) return _adminModulePromise;
   _adminModulePromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'admin.js?v=4.0.0';
+    script.src = 'admin.js?v=4.1.0';
     script.onload = () => resolve();
     script.onerror = (err) => {
       _adminModulePromise = null;
@@ -3162,20 +3162,20 @@ function updateFishingConditions(station) {
   finalScore = Math.max(1, Math.min(100, Math.round(finalScore)));
   
   let rating = 'Poor';
-  let ratingColor = '#ff4444';
+  let ratingColor = 'var(--accent-danger)';
   let summaryText = 'Stay home. High winds or dangerous swells make fishing unviable today.';
   
   if (finalScore >= 80) {
     rating = 'Excellent';
-    ratingColor = '#00ff88';
+    ratingColor = 'var(--accent-success)';
     summaryText = 'Prime conditions! ' + (isCoastal ? 'Tide, wind, and swell are aligning perfectly.' : 'Great weather and solunar activity.');
   } else if (finalScore >= 60) {
     rating = 'Good';
-    ratingColor = '#00d4ff';
+    ratingColor = 'var(--accent-primary)';
     summaryText = 'Favorable conditions. Definitely worth heading out for a session.';
   } else if (finalScore >= 40) {
     rating = 'Fair';
-    ratingColor = '#ffab00';
+    ratingColor = 'var(--accent-warning)';
     summaryText = 'Tougher conditions. You might need to work hard for a bite.';
   }
 
@@ -7694,14 +7694,32 @@ let speciesCurrentCategory = 'all';
 let speciesSearchQuery = '';
 
 // Render the species gallery
+function isSpeciesInSeasonNow(seasonStr) {
+  if (!seasonStr) return false;
+  const s = String(seasonStr).toLowerCase();
+  if (s.includes('all year') || s.includes('year-round') || s.includes('year round')) return true;
+  const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const curMonth = new Date().getMonth(); // 0..11
+  const match = s.match(/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s*[-–to]+\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/);
+  if (!match) return false;
+  const start = months.indexOf(match[1]);
+  const end = months.indexOf(match[2]);
+  if (start === -1 || end === -1) return false;
+  if (start <= end) return curMonth >= start && curMonth <= end;
+  // Wraps across year boundary (e.g. Oct - Mar)
+  return curMonth >= start || curMonth <= end;
+}
+
 function renderSpeciesGallery() {
   const grid = document.getElementById('species-gallery-grid');
   if (!grid) return;
 
   let filtered = IRISH_FISH_SPECIES;
 
-  // Filter by category
-  if (speciesCurrentCategory !== 'all') {
+  // Filter by category (or In Season Now)
+  if (speciesCurrentCategory === 'in-season') {
+    filtered = filtered.filter(s => isSpeciesInSeasonNow(s.season));
+  } else if (speciesCurrentCategory !== 'all') {
     filtered = filtered.filter(s => s.category === speciesCurrentCategory);
   }
 
@@ -7724,12 +7742,16 @@ function renderSpeciesGallery() {
     return;
   }
 
-  grid.innerHTML = filtered.map(species => `
+  grid.innerHTML = filtered.map(species => {
+    const inSeason = isSpeciesInSeasonNow(species.season);
+    return `
     <div class="species-card" onclick="openSpeciesDetail('${species.id}')">
       <div class="species-card-image" style="background:linear-gradient(135deg, ${getCategoryGradient(species.category)}); overflow:hidden; position:relative;">
+        ${inSeason ? '<span class="species-in-season-badge">✨ In Season</span>' : ''}
         <img 
           src="assets/species/${species.id}.jpg" 
           alt="${species.name}"
+          loading="lazy"
           style="width:100%; height:100%; object-fit:cover; display:block;"
           onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
         >
@@ -7740,11 +7762,12 @@ function renderSpeciesGallery() {
         <div class="species-card-scientific">${species.scientific}</div>
         <div class="species-card-tags">
           <span class="species-tag ${species.category}">${species.category === 'sea' ? '🌊 Sea' : species.category === 'freshwater' ? '🏞️ Freshwater' : '🦀 Shellfish'}</span>
-          ${species.season !== 'All year' ? `<span class="species-tag sea" style="background:rgba(255,255,255,0.05);color:var(--text-muted);">📅 ${species.season}</span>` : ''}
+          ${species.season !== 'All year' ? `<span class="species-tag sea" style="background:var(--bg-surface-subtle);color:var(--text-muted);">📅 ${species.season}</span>` : ''}
         </div>
       </div>
     </div>
-  `).join('');
+  `;
+  }).join('');
 
 }
 
