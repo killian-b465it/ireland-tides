@@ -1,4 +1,4 @@
-const CACHE_NAME = 'irish-fishing-hub-v3.5.10';
+const CACHE_NAME = 'irish-fishing-hub-v3.5.11';
 
 const STATIC_ASSETS = [
   '/',

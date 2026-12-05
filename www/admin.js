@@ -1429,11 +1429,15 @@ function loadAdminMessages() {
     const previewText = thread.subject ? `${thread.subject}: ${rawPreview}` : rawPreview;
     const tMeta = state.ticketMeta?.[getSafeTicketMetaKey(thread.threadId)];
     const assignedLabel = tMeta?.assignedToName ? `👤 ${tMeta.assignedToName}` : '';
+    const latestAcctReq = [...thread.messages].reverse().find(m => m.category === 'account_request');
+    const acctReqBadge = latestAcctReq
+      ? `<span class="ticket-source-badge" style="background: rgba(255,171,0,0.18); color: #ffe29a; border: 1px solid rgba(255,171,0,0.45);">${latestAcctReq.requestType === 'email_change' ? '✏️ Email Change Request' : '🔑 Password Request'}</span>`
+      : '';
 
     return `
       <div class="message-item ${thread.hasUnread ? 'unread' : ''}" 
            onclick="openAdminReply('${thread.threadId}')">
-        <div class="message-avatar">${isContact ? '📩' : '👤'}</div>
+        <div class="message-avatar">${latestAcctReq ? '🔐' : (isContact ? '📩' : '👤')}</div>
         <div class="message-content">
           <div class="message-header">
             <span class="message-sender">
@@ -1444,6 +1448,7 @@ function loadAdminMessages() {
           </div>
           <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 4px; flex-wrap: wrap;">
             <span class="ticket-source-badge ${isContact ? 'contact' : 'inapp'}">${isContact ? '📩 Footer Contact Form' : '💬 In-App Chat'}</span>
+            ${acctReqBadge}
             ${assignedLabel ? `<span class="ticket-source-badge" style="background: rgba(168,85,247,0.16); color: #e9d5ff; border: 1px solid rgba(168,85,247,0.35);">${sanitizeHTML(assignedLabel)}</span>` : ''}
             ${thread.resolved ? '<span class="ticket-source-badge resolved">✅ Resolved</span>' : ''}
             ${thread.subject ? `<span style="font-size: 0.78rem; color: var(--text-main); font-weight: 600;">Subject: ${sanitizeHTML(thread.subject)}</span>` : ''}

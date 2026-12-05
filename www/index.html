@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="style.css?v=3.5.10">
+  <link rel="stylesheet" href="style.css?v=3.5.11">
 
 
   <!-- Firebase SDK -->
@@ -1276,9 +1276,11 @@
           <div style="display: flex; gap: 6px; flex-wrap: wrap;">
             <button type="button" class="btn btn-sm btn-outline" onclick="openEmailVerificationActionModal('change')" style="padding: 4px 10px; font-size: 0.78rem;">✏️ Change Email</button>
             <button type="button" class="btn btn-sm btn-outline" onclick="toggleChangePasswordForm()" style="padding: 4px 10px; font-size: 0.78rem;">🔑 Change Password</button>
-            <button type="button" class="btn btn-sm btn-outline" onclick="sendProfilePasswordReset()" style="padding: 4px 10px; font-size: 0.78rem;">📧 Email Reset Link</button>
+            <button type="button" class="btn btn-sm btn-outline" onclick="sendProfilePasswordReset()" style="padding: 4px 10px; font-size: 0.78rem;">📧 Request Password Reset</button>
           </div>
         </div>
+
+        <!-- Inline Self-Service Password Update -->
         <div id="change-password-form" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08);">
           <input type="password" id="profile-current-password" class="auth-input" placeholder="Current password" style="margin-bottom: 8px;">
           <input type="password" id="profile-new-password" class="auth-input" placeholder="New password (min 6 characters)" style="margin-bottom: 8px;">
@@ -1286,6 +1288,28 @@
           <div style="display: flex; gap: 8px; justify-content: flex-end;">
             <button type="button" class="btn btn-sm btn-outline" onclick="toggleChangePasswordForm(false)">Cancel</button>
             <button type="button" class="btn btn-sm btn-primary" id="btn-save-new-password" onclick="handleChangePassword()">Update Password</button>
+          </div>
+        </div>
+
+        <!-- Direct Admin-Assisted Email / Password Change Request -->
+        <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.06); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span style="font-size: 0.76rem; color: var(--text-muted);">Can't access your current email or password?</span>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-sm btn-outline" onclick="toggleAccountChangeRequestForm('email_change')" style="padding: 3px 9px; font-size: 0.74rem; border-color: rgba(255,171,0,0.45); color: #ffe29a;">📩 Request Email Change</button>
+            <button type="button" class="btn btn-sm btn-outline" onclick="toggleAccountChangeRequestForm('password_reset')" style="padding: 3px 9px; font-size: 0.74rem; border-color: rgba(255,171,0,0.45); color: #ffe29a;">📩 Request Password Change</button>
+          </div>
+        </div>
+
+        <div id="account-change-request-form" style="display: none; margin-top: 12px; padding: 12px; background: rgba(255,171,0,0.07); border: 1px solid rgba(255,171,0,0.3); border-radius: 10px;">
+          <div id="account-req-title" style="font-size: 0.84rem; font-weight: 700; color: #ffe29a; margin-bottom: 8px;">📩 Request Account Change</div>
+          <input type="hidden" id="account-req-type" value="email_change">
+          <div id="account-req-new-email-wrap" style="margin-bottom: 8px;">
+            <input type="email" id="account-req-new-email" class="auth-input" placeholder="Desired new email address (e.g. name@example.com)" style="margin: 0;">
+          </div>
+          <textarea id="account-req-reason" class="auth-input" rows="2" placeholder="Optional note for admins (e.g. typo in my old email or locked out)" style="margin-bottom: 10px; resize: vertical;"></textarea>
+          <div style="display: flex; gap: 8px; justify-content: flex-end;">
+            <button type="button" class="btn btn-sm btn-outline" onclick="toggleAccountChangeRequestForm(false)">Cancel</button>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-submit-account-req" onclick="submitAccountChangeRequest()">Send Request to Admins</button>
           </div>
         </div>
       </div>
@@ -3128,10 +3152,10 @@
   <script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.min.js"></script>
   <script src="https://js.stripe.com/v3/"></script>
   <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.2/dist/browser-image-compression.js"></script>
-  <script src="app.js?v=3.5.10"></script>
-  <script src="marketplace.js?v=3.5.10"></script>
-  <script src="sponsors.js?v=3.5.10"></script>
-  <script src="team.js?v=3.5.10"></script>
+  <script src="app.js?v=3.5.11"></script>
+  <script src="marketplace.js?v=3.5.11"></script>
+  <script src="sponsors.js?v=3.5.11"></script>
+  <script src="team.js?v=3.5.11"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

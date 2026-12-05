@@ -763,7 +763,7 @@ window.ensureAdminModuleLoaded = () => {
   if (_adminModulePromise) return _adminModulePromise;
   _adminModulePromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'admin.js?v=3.5.10';
+    script.src = 'admin.js?v=3.5.11';
     script.onload = () => resolve();
     script.onerror = (err) => {
       _adminModulePromise = null;
@@ -5937,6 +5937,10 @@ window.updateProfileSecurityUI = () => {
   if (pwdForm) {
     pwdForm.style.display = 'none';
   }
+  const reqForm = document.getElementById('account-change-request-form');
+  if (reqForm) {
+    reqForm.style.display = 'none';
+  }
 };
 
 window.resendVerificationEmail = async () => {
@@ -6398,6 +6402,118 @@ window.sendProfilePasswordReset = async () => {
     alert(`📧 Password reset link sent to ${state.user.email}! Check your inbox and spam folder.`);
   } catch (err) {
     alert('Could not send reset link: ' + (err.message || 'Please try again.'));
+  }
+};
+
+window.toggleAccountChangeRequestForm = (reqType) => {
+  const form = document.getElementById('account-change-request-form');
+  if (!form) return;
+  if (reqType === false) {
+    form.style.display = 'none';
+    return;
+  }
+  const typeInput = document.getElementById('account-req-type');
+  const titleEl = document.getElementById('account-req-title');
+  const newEmailWrap = document.getElementById('account-req-new-email-wrap');
+  const newEmailInput = document.getElementById('account-req-new-email');
+  const reasonInput = document.getElementById('account-req-reason');
+
+  // Toggle closed if clicking the same active type again
+  if (form.style.display === 'block' && typeInput && typeInput.value === reqType) {
+    form.style.display = 'none';
+    return;
+  }
+
+  const isEmailReq = reqType === 'email_change';
+  if (typeInput) typeInput.value = isEmailReq ? 'email_change' : 'password_reset';
+  if (titleEl) {
+    titleEl.textContent = isEmailReq
+      ? '📩 Request Email Change (Sent to Admins)'
+      : '📩 Request Password Change / Reset (Sent to Admins)';
+  }
+  if (newEmailWrap) newEmailWrap.style.display = isEmailReq ? 'block' : 'none';
+  if (newEmailInput) newEmailInput.value = '';
+  if (reasonInput) reasonInput.value = '';
+
+  // Close password form if open so the modal stays tidy
+  const pwdForm = document.getElementById('change-password-form');
+  if (pwdForm) pwdForm.style.display = 'none';
+
+  form.style.display = 'block';
+};
+
+window.submitAccountChangeRequest = async () => {
+  if (!state.user) return openAuthModal();
+  const reqType = document.getElementById('account-req-type')?.value || 'email_change';
+  const isEmailReq = reqType === 'email_change';
+  const newEmail = (document.getElementById('account-req-new-email')?.value || '').trim().toLowerCase();
+  const reason = (document.getElementById('account-req-reason')?.value || '').trim();
+
+  if (isEmailReq) {
+    if (!newEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+      return alert('Please enter a valid new email address.');
+    }
+    if (state.user.email && newEmail === state.user.email.toLowerCase()) {
+      return alert('That is already your current email address.');
+    }
+  }
+
+  const btn = document.getElementById('btn-submit-account-req');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Submitting...';
+  }
+
+  try {
+    const subject = isEmailReq ? 'Email Change Request' : 'Password Change Request';
+    const bodyLines = isEmailReq
+      ? [
+          `[Subject: ${subject}]`,
+          `Current Email: ${state.user.email || 'Unknown'}`,
+          `Requested New Email: ${newEmail}`,
+          reason ? `Note: ${reason}` : ''
+        ].filter(Boolean)
+      : [
+          `[Subject: ${subject}]`,
+          `Account Email: ${state.user.email || 'Unknown'}`,
+          reason ? `Note: ${reason}` : 'User requested a password reset / change from their profile.'
+        ].filter(Boolean);
+
+    const msg = {
+      id: 'msg_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+      userId: state.user.id,
+      userName: state.user.name || 'Angler',
+      userEmail: state.user.email || '',
+      from: 'user',
+      category: 'account_request',
+      requestType: reqType,
+      requestedNewEmail: isEmailReq ? newEmail : null,
+      subject,
+      text: bodyLines.join('\n'),
+      timestamp: Date.now(),
+      read: false,
+      readByUser: true
+    };
+
+    state.supportMessages.push(msg);
+    try {
+      localStorage.setItem('fishing_support_messages', JSON.stringify(state.supportMessages));
+    } catch (e) { /* quota safe */ }
+
+    if (firebaseDB) {
+      await firebaseDB.ref('support_messages/' + msg.id).set(msg);
+    }
+
+    toggleAccountChangeRequestForm(false);
+    alert(`✅ Your ${subject.toLowerCase()} has been sent to our admin team! We'll reply directly in your Support chat.`);
+  } catch (err) {
+    console.error('Failed to submit account change request:', err);
+    alert('Failed to send request: ' + (err.message || 'Please try again.'));
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Send Request to Admins';
+    }
   }
 };
 
