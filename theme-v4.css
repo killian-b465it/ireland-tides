@@ -548,6 +548,12 @@ html[data-theme="light"] .legal-overlay {
     color: var(--text-main) !important;
 }
 
+.legal-header h1 {
+    color: var(--text-primary) !important;
+    -webkit-text-fill-color: var(--text-primary) !important;
+    background: none !important;
+}
+
 .legal-item {
     background: var(--bg-surface-subtle) !important;
     border: 1px solid var(--border-glass) !important;
