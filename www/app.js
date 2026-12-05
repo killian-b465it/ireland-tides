@@ -757,7 +757,7 @@ window.ensureAdminModuleLoaded = () => {
   if (_adminModulePromise) return _adminModulePromise;
   _adminModulePromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'admin.js?v=3.5.8';
+    script.src = 'admin.js?v=3.5.9';
     script.onload = () => resolve();
     script.onerror = (err) => {
       _adminModulePromise = null;
@@ -5977,25 +5977,336 @@ window.resendVerificationEmail = async () => {
   }
 };
 
-window.refreshEmailVerificationStatus = async () => {
+window.refreshEmailVerificationStatus = async (fromModal = false) => {
   const fbUser = firebaseAuth && firebaseAuth.currentUser;
   if (!fbUser) {
-    return alert('Please log out and sign back in to refresh your verification status.');
+    const msg = 'Please confirm your password above or log out and sign back in to refresh your verification status.';
+    return fromModal ? showVerifyActionStatus(msg, 'error') : alert(msg);
   }
   try {
     await fbUser.reload();
+    let updatedEmail = false;
+    if (fbUser.email && state.user && state.user.email && fbUser.email.toLowerCase() !== state.user.email.toLowerCase()) {
+      state.user.email = fbUser.email.toLowerCase();
+      delete state.user.pendingEmail;
+      updatedEmail = true;
+    }
     if (fbUser.emailVerified) {
       state.user.emailVerified = true;
       state.user.requiresEmailVerification = false;
       persistUserData(true);
       updateProfileSecurityUI();
-      alert('✅ Email verified! Full posting access is now unlocked.');
+      if (fromModal) {
+        showVerifyActionStatus(`✅ Email verified (${state.user.email})! Full account protection is now active.`, 'success');
+        setTimeout(() => closeEmailVerificationActionModal(), 1600);
+      } else {
+        alert('✅ Email verified! Full posting access is now unlocked.');
+      }
+    } else if (updatedEmail) {
+      persistUserData(true);
+      updateProfileSecurityUI();
+      const msg = `Email updated to ${state.user.email}, still waiting on verification link click.`;
+      fromModal ? showVerifyActionStatus(msg, 'info') : alert(msg);
     } else {
-      alert('Not verified yet — click the link we emailed to ' + fbUser.email + ' (check spam/junk), then tap Refresh again.');
+      const msg = 'Not verified yet — click the link we emailed to ' + (state.user.pendingEmail || fbUser.email) + ' (check spam/junk), then tap Refresh again.';
+      fromModal ? showVerifyActionStatus(msg, 'info') : alert(msg);
     }
   } catch (err) {
     console.warn('[Auth] Reload verification failed:', err);
-    alert('Could not check status right now: ' + (err.message || 'Please try again.'));
+    const msg = 'Could not check status right now: ' + (err.message || 'Please try again.');
+    fromModal ? showVerifyActionStatus(msg, 'error') : alert(msg);
+  }
+};
+
+// ============================================
+// Interactive Verify / Change Email Choice Modal
+// ============================================
+let _activeVerifyNotifId = null;
+
+function showVerifyActionStatus(message, type = 'info') {
+  const box = document.getElementById('verify-action-status');
+  if (!box) return;
+  if (!message) {
+    box.style.display = 'none';
+    box.textContent = '';
+    return;
+  }
+  const palette = type === 'success'
+    ? { bg: 'rgba(16, 185, 129, 0.14)', border: 'rgba(16, 185, 129, 0.45)', color: '#6ee7b7' }
+    : type === 'error'
+      ? { bg: 'rgba(239, 68, 68, 0.14)', border: 'rgba(239, 68, 68, 0.45)', color: '#fca5a5' }
+      : { bg: 'rgba(0, 212, 255, 0.12)', border: 'rgba(0, 212, 255, 0.35)', color: '#7dd3fc' };
+  box.style.background = palette.bg;
+  box.style.border = `1px solid ${palette.border}`;
+  box.style.color = palette.color;
+  box.textContent = message;
+  box.style.display = 'block';
+}
+
+window.openEmailVerificationActionModal = (initialTab = 'verify', notifId = null) => {
+  if (!state.user) return openAuthModal();
+  _activeVerifyNotifId = notifId || null;
+
+  const emailEl = document.getElementById('verify-action-current-email');
+  if (emailEl) {
+    emailEl.textContent = state.user.pendingEmail
+      ? `${state.user.email}  →  pending: ${state.user.pendingEmail}`
+      : (state.user.email || 'No email on file');
+  }
+
+  const legacyWrap = document.getElementById('verify-legacy-pwd-wrap');
+  const hasFbUser = Boolean(firebaseAuth && firebaseAuth.currentUser);
+  if (legacyWrap) {
+    legacyWrap.style.display = hasFbUser ? 'none' : 'block';
+  }
+  const legacyPwd = document.getElementById('verify-legacy-password');
+  if (legacyPwd) legacyPwd.value = '';
+  const newEmailIn = document.getElementById('change-email-new-input');
+  const curPwdIn = document.getElementById('change-email-password-input');
+  if (newEmailIn) newEmailIn.value = '';
+  if (curPwdIn) curPwdIn.value = '';
+
+  showVerifyActionStatus('');
+  switchEmailActionModalTab(initialTab);
+
+  const modal = document.getElementById('verify-email-action-modal');
+  if (modal) modal.classList.add('active');
+};
+
+window.closeEmailVerificationActionModal = () => {
+  const modal = document.getElementById('verify-email-action-modal');
+  if (modal) modal.classList.remove('active');
+  if (_activeVerifyNotifId && state.user && firebaseDB) {
+    firebaseDB.ref(`users/${state.user.id}/notifications/${_activeVerifyNotifId}`).update({ read: true }).catch(() => {});
+  }
+  _activeVerifyNotifId = null;
+};
+
+window.switchEmailActionModalTab = (tab) => {
+  const verifyPanel = document.getElementById('verify-action-panel-verify');
+  const changePanel = document.getElementById('verify-action-panel-change');
+  const verifyTabBtn = document.getElementById('verify-choice-tab-verify');
+  const changeTabBtn = document.getElementById('verify-choice-tab-change');
+  const titleEl = document.getElementById('verify-action-modal-title');
+
+  const isChange = tab === 'change';
+  if (verifyPanel) verifyPanel.style.display = isChange ? 'none' : 'block';
+  if (changePanel) changePanel.style.display = isChange ? 'block' : 'none';
+  if (titleEl) titleEl.textContent = isChange ? '✏️ Change Your Email' : '📧 Verify Your Email';
+
+  if (verifyTabBtn) {
+    verifyTabBtn.classList.toggle('btn-primary', !isChange);
+    verifyTabBtn.classList.toggle('btn-outline', isChange);
+  }
+  if (changeTabBtn) {
+    changeTabBtn.classList.toggle('btn-primary', isChange);
+    changeTabBtn.classList.toggle('btn-outline', !isChange);
+  }
+  showVerifyActionStatus('');
+};
+
+window.triggerVerifyCurrentEmail = async () => {
+  if (!state.user) return;
+  const btn = document.getElementById('btn-modal-send-verify');
+  let fbUser = firebaseAuth && firebaseAuth.currentUser;
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Sending...';
+  }
+
+  try {
+    // If legacy account isn't signed into Firebase Auth yet, enroll/sign-in with their password first
+    if (!fbUser) {
+      const pwd = (document.getElementById('verify-legacy-password')?.value || '');
+      if (!pwd) {
+        showVerifyActionStatus('Please enter your account password above so we can send your verification link.', 'error');
+        return;
+      }
+      if (state.user.password && state.user.password !== pwd) {
+        showVerifyActionStatus('Incorrect account password. Please try again.', 'error');
+        return;
+      }
+      const emailLower = String(state.user.email || '').toLowerCase();
+      if (!firebaseAuth) {
+        showVerifyActionStatus('Firebase Auth is unavailable right now.', 'error');
+        return;
+      }
+      try {
+        const cred = await firebaseAuth.signInWithEmailAndPassword(emailLower, pwd);
+        fbUser = cred.user;
+      } catch (signErr) {
+        if (signErr.code === 'auth/user-not-found' || signErr.code === 'auth/invalid-credential') {
+          const enrollCred = await firebaseAuth.createUserWithEmailAndPassword(emailLower, pwd);
+          fbUser = enrollCred.user;
+        } else {
+          throw signErr;
+        }
+      }
+      if (fbUser) {
+        state.user.authUid = fbUser.uid;
+        delete state.user.password;
+        persistUserData(true);
+        const legacyWrap = document.getElementById('verify-legacy-pwd-wrap');
+        if (legacyWrap) legacyWrap.style.display = 'none';
+      }
+    }
+
+    if (fbUser.emailVerified) {
+      state.user.emailVerified = true;
+      state.user.requiresEmailVerification = false;
+      persistUserData(true);
+      updateProfileSecurityUI();
+      showVerifyActionStatus('✅ Your email is already verified!', 'success');
+      return;
+    }
+
+    const now = Date.now();
+    const waitSec = Math.ceil((60000 - (now - _lastVerifyEmailSentAt)) / 1000);
+    if (waitSec > 0) {
+      showVerifyActionStatus(`Please wait ${waitSec}s before requesting another link (check your inbox & spam folder).`, 'info');
+      return;
+    }
+
+    await sendVerificationEmailSafe(fbUser);
+    _lastVerifyEmailSentAt = Date.now();
+    if (_activeVerifyNotifId && firebaseDB) {
+      firebaseDB.ref(`users/${state.user.id}/notifications/${_activeVerifyNotifId}`).update({ read: true }).catch(() => {});
+    }
+    showVerifyActionStatus(`✅ Verification link sent to ${fbUser.email}! Open your inbox (and spam folder), click the link, then tap Refresh Status.`, 'success');
+  } catch (err) {
+    console.warn('[Auth] Modal verification failed:', err.code || err.message);
+    if (err.code === 'auth/too-many-requests') {
+      showVerifyActionStatus('Too many requests. Please wait a few minutes and check your inbox/spam folder.', 'error');
+    } else if (err.code === 'auth/wrong-password') {
+      showVerifyActionStatus('Incorrect password. Please try again.', 'error');
+    } else {
+      showVerifyActionStatus('Could not send verification link: ' + (err.message || 'Please try again.'), 'error');
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '📧 Send Verification Link';
+    }
+  }
+};
+
+window.handleChangeEmailSubmit = async () => {
+  if (!state.user) return;
+  const newEmailRaw = (document.getElementById('change-email-new-input')?.value || '').trim();
+  const currentPwd = (document.getElementById('change-email-password-input')?.value || '');
+  const newEmail = newEmailRaw.toLowerCase();
+
+  if (!newEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+    return showVerifyActionStatus('Please enter a valid new email address.', 'error');
+  }
+  if (state.user.email && newEmail === state.user.email.toLowerCase()) {
+    return showVerifyActionStatus('That is already your current email address — use the "Verify Email" tab instead.', 'info');
+  }
+  if (isRootAdminEmail(newEmail)) {
+    return showVerifyActionStatus('This email address is reserved.', 'error');
+  }
+  if (!currentPwd) {
+    return showVerifyActionStatus('Please enter your current password to confirm the email change.', 'error');
+  }
+
+  const btn = document.getElementById('btn-modal-save-email');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Updating...';
+  }
+
+  try {
+    // Check RTDB so two accounts don't end up sharing the same email
+    if (firebaseDB) {
+      const dupSnap = await firebaseDB.ref('users').orderByChild('email').equalTo(newEmail).once('value');
+      if (dupSnap.exists()) {
+        const existingKeys = Object.keys(dupSnap.val()).filter(k => k !== state.user.id);
+        if (existingKeys.length > 0) {
+          showVerifyActionStatus('That email address is already registered to another account.', 'error');
+          return;
+        }
+      }
+    }
+
+    let fbUser = firebaseAuth && firebaseAuth.currentUser;
+    if (fbUser && fbUser.email) {
+      // Re-authenticate before email change (required by Firebase Auth)
+      const cred = firebase.auth.EmailAuthProvider.credential(fbUser.email, currentPwd);
+      await fbUser.reauthenticateWithCredential(cred);
+
+      if (typeof fbUser.verifyBeforeUpdateEmail === 'function') {
+        try {
+          await fbUser.verifyBeforeUpdateEmail(newEmail, { url: 'https://irishfishinghub.com/', handleCodeInApp: false });
+        } catch (vErr) {
+          if (vErr && (vErr.code === 'auth/unauthorized-continue-uri' || vErr.code === 'auth/invalid-continue-uri')) {
+            await fbUser.verifyBeforeUpdateEmail(newEmail);
+          } else {
+            throw vErr;
+          }
+        }
+        state.user.pendingEmail = newEmail;
+        persistUserData(true);
+        const emailEl = document.getElementById('verify-action-current-email');
+        if (emailEl) emailEl.textContent = `${state.user.email}  →  pending: ${newEmail}`;
+        if (_activeVerifyNotifId && firebaseDB) {
+          firebaseDB.ref(`users/${state.user.id}/notifications/${_activeVerifyNotifId}`).update({ read: true }).catch(() => {});
+        }
+        showVerifyActionStatus(`✅ Verification link sent to ${newEmail}! Click the link in your new inbox to complete the switch and verify your account.`, 'success');
+      } else {
+        await fbUser.updateEmail(newEmail);
+        await sendVerificationEmailSafe(fbUser);
+        state.user.email = newEmail;
+        state.user.emailVerified = false;
+        delete state.user.pendingEmail;
+        persistUserData(true);
+        updateProfileSecurityUI();
+        showVerifyActionStatus(`✅ Email changed to ${newEmail} and verification link sent! Check your new inbox.`, 'success');
+      }
+    } else if (firebaseAuth && typeof firebaseAuth.createUserWithEmailAndPassword === 'function') {
+      // Legacy RTDB user not yet in Firebase Auth: verify stored password, enroll under new email, and send verification
+      if (state.user.password && state.user.password !== currentPwd) {
+        showVerifyActionStatus('Current password is incorrect.', 'error');
+        return;
+      }
+      if (currentPwd.length < 6) {
+        showVerifyActionStatus('Your password must be at least 6 characters to enroll your new email.', 'error');
+        return;
+      }
+      const enrollCred = await firebaseAuth.createUserWithEmailAndPassword(newEmail, currentPwd);
+      await sendVerificationEmailSafe(enrollCred.user);
+      state.user.email = newEmail;
+      state.user.authUid = enrollCred.user.uid;
+      state.user.emailVerified = false;
+      delete state.user.password;
+      delete state.user.pendingEmail;
+      persistUserData(true);
+      updateProfileSecurityUI();
+      const emailEl = document.getElementById('verify-action-current-email');
+      if (emailEl) emailEl.textContent = newEmail;
+      if (_activeVerifyNotifId && firebaseDB) {
+        firebaseDB.ref(`users/${state.user.id}/notifications/${_activeVerifyNotifId}`).update({ read: true }).catch(() => {});
+      }
+      showVerifyActionStatus(`✅ Email updated to ${newEmail} and verification link sent! Check your new inbox & spam folder.`, 'success');
+    } else {
+      showVerifyActionStatus('Email updates require Firebase Authentication.', 'error');
+    }
+  } catch (err) {
+    console.warn('[Auth] Change email failed:', err.code || err.message);
+    if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
+      showVerifyActionStatus('Current password is incorrect.', 'error');
+    } else if (err.code === 'auth/email-already-in-use') {
+      showVerifyActionStatus('That email address is already in use by another account.', 'error');
+    } else if (err.code === 'auth/requires-recent-login') {
+      showVerifyActionStatus('Please log out and log back in, then try changing your email again.', 'error');
+    } else {
+      showVerifyActionStatus('Could not update email: ' + (err.message || 'Please try again.'), 'error');
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '💾 Update & Send Verification Link';
+    }
   }
 };
 
@@ -6096,9 +6407,17 @@ if (firebaseAuth && typeof firebaseAuth.onAuthStateChanged === 'function') {
         state.user.authUid = fbUser.uid;
         changed = true;
       }
+      if (fbUser.email && state.user.email && fbUser.email.toLowerCase() !== state.user.email.toLowerCase()) {
+        state.user.email = fbUser.email.toLowerCase();
+        delete state.user.pendingEmail;
+        changed = true;
+      }
       if (state.user.emailVerified !== verified) {
         state.user.emailVerified = verified;
-        if (verified) state.user.requiresEmailVerification = false;
+        if (verified) {
+          state.user.requiresEmailVerification = false;
+          delete state.user.pendingEmail;
+        }
         changed = true;
       }
       if (changed) {
@@ -8182,7 +8501,7 @@ async function loadClubsFromFirebase() {
 // ==========================================
 // NOTIFICATIONS SYSTEM
 // ==========================================
-window.sendNotification = async (target, title, message, senderId = null) => {
+window.sendNotification = async (target, title, message, senderId = null, extra = {}) => {
   if (!firebaseDB || !target) return false;
   try {
     let uid = target;
@@ -8197,13 +8516,14 @@ window.sendNotification = async (target, title, message, senderId = null) => {
     }
     
     if (uid) {
-      const notifId = 'notif_' + Date.now();
+      const notifId = 'notif_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
       await firebaseDB.ref(`users/${uid}/notifications/${notifId}`).set({
         title,
         message,
         timestamp: Date.now(),
         read: false,
-        senderId: senderId || null
+        senderId: senderId || null,
+        ...(extra && typeof extra === 'object' ? extra : {})
       });
       return true;
     }
@@ -8243,13 +8563,47 @@ window.listenForNotifications = (userId) => {
       updateUnreadBadge();
       
       if (notifs.length > 0) {
+        const isCurrentVerified = Boolean(
+          (firebaseAuth && firebaseAuth.currentUser && firebaseAuth.currentUser.emailVerified) ||
+          (state.user && state.user.emailVerified === true)
+        );
         if(containerEl) containerEl.style.display = 'block';
-        if(listEl) listEl.innerHTML = notifs.map(n => `
+        if(listEl) listEl.innerHTML = notifs.map(n => {
+          let actionButtonsHtml = '';
+          if (n.type === 'verify_email') {
+            if (isCurrentVerified) {
+              actionButtonsHtml = `<div style="margin-top:8px;"><span class="verified-email-pill">✓ Email Verified</span></div>`;
+            } else {
+              actionButtonsHtml = `
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+                  <button type="button" class="btn btn-sm btn-primary" style="padding:4px 10px; font-size:0.78rem;" onclick="openEmailVerificationActionModal('verify', '${n.id}')">✅ Verify Email</button>
+                  <button type="button" class="btn btn-sm btn-outline" style="padding:4px 10px; font-size:0.78rem;" onclick="openEmailVerificationActionModal('change', '${n.id}')">✏️ Change Email</button>
+                </div>`;
+            }
+          }
+          return `
           <div style="background: rgba(0,0,0,0.3); padding: 10px; border-radius: 6px; border-left: 3px solid ${n.read ? 'rgba(255,255,255,0.1)' : '#ffab00'}; margin-bottom: 5px;">
             <strong style="font-size: 0.95rem; display: block; margin-bottom: 3px; color: ${n.read ? 'var(--text-main)' : '#ffab00'};">${sanitizeHTML(n.title)}</strong>
             <span style="font-size: 0.85rem; color: var(--text-muted);">${sanitizeHTML(n.message).replace(/\n/g, '<br>')}</span>
+            ${actionButtonsHtml}
           </div>
-        `).join('');
+        `;
+        }).join('');
+
+        // Auto-open the Verify / Change Email choice modal once per session if an unread verify_email prompt arrived
+        if (!isCurrentVerified && state.user) {
+          const unreadVerify = notifs.find(n => n.type === 'verify_email' && !n.read);
+          const sessionKey = 'verify_prompt_shown_' + state.user.id;
+          if (unreadVerify && !sessionStorage.getItem(sessionKey)) {
+            sessionStorage.setItem(sessionKey, '1');
+            setTimeout(() => {
+              const modal = document.getElementById('verify-email-action-modal');
+              if (modal && !modal.classList.contains('active')) {
+                openEmailVerificationActionModal('verify', unreadVerify.id);
+              }
+            }, 1200);
+          }
+        }
       } else {
         if(containerEl) containerEl.style.display = 'none';
       }

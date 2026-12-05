@@ -231,6 +231,9 @@ function applyDashboardRoleUI() {
   const broadcastBtn = document.getElementById('admin-global-broadcast-btn');
   if (broadcastBtn) broadcastBtn.style.display = admin ? '' : 'none';
 
+  const remindBtn = document.getElementById('admin-verify-remind-all-btn');
+  if (remindBtn) remindBtn.style.display = admin ? '' : 'none';
+
   const pwdHeader = document.getElementById('users-password-col-header');
   if (pwdHeader) pwdHeader.style.display = admin ? '' : 'none';
 }
@@ -395,6 +398,7 @@ function loadUsersTable() {
           `<button style="color: #10b981; font-weight: bold;" onclick="awardAmbassadorBadge('${u.id}', '${safeNameAttr}')">🌟 Award Ambassador</button>`
         }
         <button onclick="adminOpenSupportTicket('${u.id}', '${safeNameAttr}')">💬 Open Support Ticket</button>
+        ${u.emailVerified !== true ? `<button onclick="adminSendVerificationReminder('${u.id}', '${safeNameAttr}')" style="color: #ffab00;">📧 Request Email Verification</button>` : ''}
         <button onclick="openEmailCenter('${safeEmailAttr}')">📧 Email Member</button>
         <button onclick="openUsernameEditor('${u.id}', '${safeNameAttr}', '${safeEmailAttr}')">✏️ Edit Username</button>
         <button onclick="changeUserPassword('${u.id}')">🔑 Change Password</button>
@@ -2881,4 +2885,87 @@ window.denyClubNameChange = async (id) => {
 window.adminOpenSupportTicket = (userId, userName) => {
   if (!isStaff()) return;
   openAdminReply(userId);
+};
+
+// Send an actionable in-app Email Verification notification (Verify or Change Email) to a single user
+window.adminSendVerificationReminder = async (userId, userName = 'member') => {
+  if (!isAdmin()) return alert('Only administrators can send verification requests.');
+  if (!userId) return;
+  const targetUser = (state.allUsers || []).find(u => u.id === userId);
+  const emailLabel = targetUser && targetUser.email ? targetUser.email : 'your email';
+
+  if (!confirm(`Send an in-app email verification prompt to ${userName} (${emailLabel})?\n\nThey will be given the choice to Verify their current email or Change their email address.`)) {
+    return;
+  }
+
+  const ok = await sendNotification(
+    userId,
+    '📧 Please Verify Your Email',
+    `Hi ${userName}, please verify your email address (${emailLabel}) to keep your Irish Fishing Hub account secure and enable password resets. Tap below to verify this email or switch to a different one.`,
+    state.user ? state.user.id : 'admin',
+    { type: 'verify_email' }
+  );
+
+  if (ok) {
+    logModerationAction('Email Verification Requested', `Sent verify/change email prompt to ${userName} (${emailLabel})`, userName);
+    alert(`✅ Verification prompt sent to ${userName}!`);
+  } else {
+    alert('Failed to send verification notification. Please check connection and permissions.');
+  }
+};
+
+// Bulk-send the actionable Verify / Change Email notification to all active unverified accounts
+window.adminSendVerificationReminderAll = async () => {
+  if (!isAdmin()) return alert('Only administrators can send bulk verification reminders.');
+  const targets = (state.allUsers || []).filter(u =>
+    u &&
+    u.id &&
+    u.active !== false &&
+    u.emailVerified !== true &&
+    getUserRole(u) !== 'admin'
+  );
+
+  if (targets.length === 0) {
+    return alert('🎉 All active member accounts are already verified!');
+  }
+
+  if (!confirm(`Send an in-app "Verify or Change Email" notification to ${targets.length} unverified account${targets.length === 1 ? '' : 's'}?`)) {
+    return;
+  }
+
+  const btn = document.getElementById('admin-verify-remind-all-btn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = `Sending (0/${targets.length})...`;
+  }
+
+  let sentCount = 0;
+  try {
+    for (let i = 0; i < targets.length; i++) {
+      const u = targets[i];
+      const name = u.name || 'Angler';
+      const emailLabel = u.email || 'your email';
+      const ok = await sendNotification(
+        u.id,
+        '📧 Please Verify Your Email',
+        `Hi ${name}, please verify your email address (${emailLabel}) to keep your Irish Fishing Hub account secure and enable password resets. Tap below to verify this email or switch to a different one.`,
+        state.user ? state.user.id : 'admin',
+        { type: 'verify_email' }
+      );
+      if (ok) sentCount++;
+      if (btn && (i % 5 === 0 || i === targets.length - 1)) {
+        btn.textContent = `Sending (${sentCount}/${targets.length})...`;
+      }
+    }
+    logModerationAction('Bulk Email Verification Requested', `Sent verify/change email prompt to ${sentCount} unverified accounts`, `${sentCount} users`);
+    alert(`✅ Sent verification prompt to ${sentCount} of ${targets.length} unverified accounts!`);
+  } catch (err) {
+    console.error('Bulk verification reminder failed:', err);
+    alert(`Sent to ${sentCount} accounts before encountering an error: ${err.message}`);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '📧 Remind Unverified';
+    }
+  }
 };
