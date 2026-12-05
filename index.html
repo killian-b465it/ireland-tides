@@ -38,8 +38,8 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="style.css?v=4.1.0">
-  <link rel="stylesheet" href="theme-v4.css?v=4.1.0">
+  <link rel="stylesheet" href="style.css?v=4.2.0">
+  <link rel="stylesheet" href="theme-v4.css?v=4.2.0">
 
 
   <!-- Firebase SDK -->
@@ -186,6 +186,7 @@
             <a href="javascript:void(0)" class="nav-dropdown-item" id="nav-directory" onclick="showPage('directory'); closeAllNavDropdowns()">🏪 Shop Directory</a>
             <a href="javascript:void(0)" class="nav-dropdown-item" id="nav-guide" onclick="showPage('guide'); closeAllNavDropdowns()">🎣 Beginner Guide</a>
             <a href="javascript:void(0)" class="nav-dropdown-item" id="nav-regulations" onclick="showPage('regulations'); closeAllNavDropdowns()">⚖️ Regulations</a>
+            <a href="javascript:void(0)" class="nav-dropdown-item" id="nav-news" onclick="showPage('news'); closeAllNavDropdowns()">📰 Live Fishing News</a>
             <a href="articles.html" class="nav-dropdown-item">📝 Fishing Blog</a>
           </div>
         </div>
@@ -252,6 +253,7 @@
       <a href="species-hunt.html" class="mobile-menu-link" style="color:var(--accent-primary); font-weight:bold; background:rgba(0,212,255,0.08);">🎯 All-Ireland Species Hunt</a>
       <a href="javascript:void(0)" class="mobile-menu-link" id="m-nav-clubs" onclick="showPage('clubs'); closeMobileMenu()">🤝 Clubs</a>
       <a href="javascript:void(0)" class="mobile-menu-link" id="m-nav-marketplace" onclick="showPage('marketplace'); closeMobileMenu()">🛒 Marketplace</a>
+      <a href="javascript:void(0)" class="mobile-menu-link" id="m-nav-news" onclick="showPage('news'); closeMobileMenu()">📰 Live Fishing News</a>
 
       <div class="menu-divider"></div>
       <div class="menu-section-header">ANGLING RESOURCES</div>
@@ -1594,6 +1596,46 @@
       </div>
     </div>
   </div>
+
+  <!-- Live Fishing News Page -->
+  <main class="page" id="page-news" style="display: none;">
+    <div class="marketplace-container" style="padding: 20px; max-width: 1200px; margin: 0 auto; padding-top: 80px;">
+      <div class="hero" style="text-align: center; margin-bottom: 24px;">
+        <h1 style="font-size: 2rem; margin-bottom: 8px;">📰 UK &amp; Ireland Fishing News</h1>
+        <p style="color: var(--text-secondary); max-width: 680px; margin: 0 auto;">Auto-updated angling headlines, catch reports, and fisheries updates from Inland Fisheries Ireland, Angling Trust, and trusted Irish &amp; UK angling sources.</p>
+      </div>
+
+      <div class="marketplace-toolbar">
+        <div style="flex: 1; min-width: 240px;">
+          <input type="text" id="news-search-input" class="auth-input" placeholder="🔍 Search news (e.g. salmon, bass, pike, Shannon, bylaw)..." oninput="handleNewsSearch(this.value)" style="border-radius: 25px; padding: 10px 20px; width: 100%; margin: 0;">
+        </div>
+        <select id="news-source-select" class="auth-input marketplace-select" onchange="handleNewsSourceChange(this.value)">
+          <option value="all">All Sources</option>
+        </select>
+        <button type="button" class="btn btn-outline" id="btn-refresh-news" onclick="loadFishingNews(true)" style="border-radius: 25px; padding: 9px 16px;">🔄 Refresh</button>
+      </div>
+
+      <div class="marketplace-filters" style="display: flex; gap: 10px; margin-bottom: 14px; justify-content: center; flex-wrap: wrap;">
+        <button type="button" class="btn active" id="btn-news-all" onclick="filterNewsRegion('all')" style="border-radius: 20px;">🌍 All News</button>
+        <button type="button" class="btn btn-outline" id="btn-news-ie" onclick="filterNewsRegion('IE')" style="border-radius: 20px;">🇮🇪 Ireland</button>
+        <button type="button" class="btn btn-outline" id="btn-news-uk" onclick="filterNewsRegion('UK')" style="border-radius: 20px;">🇬🇧 UK</button>
+      </div>
+
+      <div id="news-sources-strip" class="news-sources-strip"></div>
+
+      <div class="marketplace-subbar">
+        <span id="news-results-meta" style="font-size: 0.85rem; color: var(--text-muted);">Loading live headlines...</span>
+        <a href="articles.html" style="font-size: 0.84rem; color: var(--accent-primary); text-decoration: none; font-weight: 600;">📝 Read Our Own Guides &rarr;</a>
+      </div>
+
+      <div id="news-grid" class="news-grid">
+        <div class="loading" style="grid-column: 1 / -1; padding: 40px;">
+          <div class="loading-spinner"></div>
+          <span>Fetching latest UK &amp; Ireland fishing news...</span>
+        </div>
+      </div>
+    </div>
+  </main>
 
   <!-- Marketplace Page -->
   <main class="page" id="page-marketplace" style="display: none;">
@@ -3193,10 +3235,11 @@
   <script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.min.js"></script>
   <script src="https://js.stripe.com/v3/"></script>
   <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.2/dist/browser-image-compression.js"></script>
-  <script src="app.js?v=4.1.0"></script>
-  <script src="marketplace.js?v=4.1.0"></script>
-  <script src="sponsors.js?v=4.1.0"></script>
-  <script src="team.js?v=4.1.0"></script>
+  <script src="app.js?v=4.2.0"></script>
+  <script src="marketplace.js?v=4.2.0"></script>
+  <script src="news.js?v=4.2.0"></script>
+  <script src="sponsors.js?v=4.2.0"></script>
+  <script src="team.js?v=4.2.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

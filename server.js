@@ -104,6 +104,9 @@ app.post('/send-broadcast-email', async (req, res) => {
     }
 });
 
+// Live UK & Ireland Fishing News Aggregator
+app.get('/api/news', require('./api/news'));
+
 // ============================================
 // Weather Proxy — uses wttr.in (avoids client-side network/CORS issues)
 // Response is transformed to match Open-Meteo format so the front-end

@@ -1293,3 +1293,194 @@ html[data-theme="light"] .species-tab.active {
 html[data-theme="light"] .partner-logo-preview-wrap {
     background: #eef4fa;
 }
+
+
+/* ============================================================
+   17. LIVE UK & IRELAND FISHING NEWS FEED (v4.2.0)
+   ============================================================ */
+.news-sources-strip {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 16px;
+}
+
+.news-source-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-glass);
+    background: var(--bg-surface-subtle);
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.18s ease;
+}
+
+.news-source-chip:hover,
+.news-source-chip.active {
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+    background: rgba(34, 211, 238, 0.14);
+}
+
+.news-chip-count {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    opacity: 0.85;
+}
+
+.news-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 20px;
+}
+
+@media (max-width: 640px) {
+    .news-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.news-card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg-card-elevated);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card), var(--inner-highlight);
+    transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.news-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-lg), var(--inner-highlight);
+}
+
+.news-card-img-wrap {
+    display: block;
+    width: 100%;
+    height: 185px;
+    overflow: hidden;
+    background: var(--bg-surface-subtle);
+    border-bottom: 1px solid var(--border-glass);
+}
+
+.news-card-img-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.3s ease;
+}
+
+.news-card:hover .news-card-img-wrap img {
+    transform: scale(1.03);
+}
+
+.news-card-body {
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+}
+
+.news-card-badges {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+}
+
+.news-region-badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: var(--radius-pill);
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    color: var(--accent-success);
+}
+
+.news-region-badge.uk {
+    background: rgba(14, 165, 233, 0.14);
+    border-color: rgba(14, 165, 233, 0.35);
+    color: var(--accent-primary);
+}
+
+.news-source-badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-surface-subtle);
+    border: 1px solid var(--border-glass);
+    color: var(--text-secondary);
+}
+
+.news-date-label {
+    margin-left: auto;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.news-card-title {
+    margin: 0 0 10px;
+    font-size: 1.08rem;
+    line-height: 1.38;
+    font-weight: 700;
+}
+
+.news-card-title a {
+    color: var(--text-primary);
+    text-decoration: none;
+}
+
+.news-card-title a:hover {
+    color: var(--accent-primary);
+}
+
+.news-card-summary {
+    margin: 0 0 16px;
+    font-size: 0.88rem;
+    line-height: 1.6;
+    color: var(--text-secondary);
+    flex: 1;
+}
+
+.news-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-glass);
+    margin-top: auto;
+    flex-wrap: wrap;
+}
+
+.news-attribution {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+.news-attribution strong {
+    color: var(--text-secondary);
+}
+
+.news-read-btn {
+    padding: 5px 12px !important;
+    font-size: 0.8rem !important;
+    text-decoration: none;
+    white-space: nowrap;
+}

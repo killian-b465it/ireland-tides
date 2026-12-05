@@ -21,6 +21,7 @@ const includeItems = [
     'app.js',
     'admin.js',
     'marketplace.js',
+    'news.js',
     'team.js',
     'sponsors.js',
     'theme-toggle.js',

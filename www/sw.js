@@ -1,4 +1,4 @@
-const CACHE_NAME = 'irish-fishing-hub-v4.1.0';
+const CACHE_NAME = 'irish-fishing-hub-v4.2.0';
 
 const STATIC_ASSETS = [
   '/',
@@ -8,6 +8,7 @@ const STATIC_ASSETS = [
   '/theme-toggle.js',
   '/app.js',
   '/marketplace.js',
+  '/news.js',
   '/team.js',
   '/sponsors.js',
   '/manifest.json',

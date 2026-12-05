@@ -847,7 +847,7 @@ window.ensureAdminModuleLoaded = () => {
   if (_adminModulePromise) return _adminModulePromise;
   _adminModulePromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'admin.js?v=4.1.0';
+    script.src = 'admin.js?v=4.2.0';
     script.onload = () => resolve();
     script.onerror = (err) => {
       _adminModulePromise = null;
@@ -1253,7 +1253,9 @@ document.addEventListener('DOMContentLoaded', () => {
   updateAuthUI();
   updateRegionUI();
   initConnectionMonitoring();
-  showPage('home');
+  const initialHashPage = (window.location.hash || '').replace(/^#/, '').trim();
+  const validHashPage = initialHashPage && document.getElementById(`page-${initialHashPage}`) ? initialHashPage : 'home';
+  showPage(validHashPage, true);
 });
 
 // [BETA BANNER LOGIC REMOVED FOR V1.1.0]
