@@ -1189,7 +1189,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (loader) loader.classList.add('hidden');
       sessionStorage.setItem('appLoaded', 'true');
       try { checkLegalConsent(); } catch (e) { console.warn(e); }
-    }, 1450); // Snappy v4.0 splash animation
+    }, 6500); // 1s delay + 5s fill animation
   }
   try { syncAppearanceToggleUI(); } catch (e) {}
 
