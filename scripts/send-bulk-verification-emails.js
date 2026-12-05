@@ -74,37 +74,66 @@ function saveSentLog(log) {
   fs.writeFileSync(SENT_LOG_PATH, JSON.stringify(log, null, 2), 'utf8');
 }
 
+function escapeHtmlAttr(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 function buildEmailHtml(name, email, verifyLink) {
   const safeName = String(name || 'Angler').replace(/[<>&"]/g, '');
-  return `
-  <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 580px; margin: 0 auto; background: #0d1b2a; color: #e2e8f0; border-radius: 14px; overflow: hidden; border: 1px solid #1e3a5f;">
-    <div style="background: linear-gradient(135deg, #0a192f, #152b48); padding: 26px 28px; text-align: center; border-bottom: 1px solid rgba(0,212,255,0.25);">
-      <h1 style="margin: 0; color: #00d4ff; font-size: 22px; letter-spacing: 0.3px;">🎣 Irish Fishing Hub</h1>
-      <p style="margin: 6px 0 0; color: #94a3b8; font-size: 13px;">Verify Your Account Email Address</p>
-    </div>
-    <div style="padding: 28px;">
-      <p style="margin: 0 0 14px; font-size: 15px; line-height: 1.6;">Hi <strong>${safeName}</strong>,</p>
-      <p style="margin: 0 0 18px; font-size: 14.5px; line-height: 1.65; color: #cbd5e1;">
-        We've upgraded <strong>Irish Fishing Hub</strong> with stronger account security and self-service password resets. Please confirm that <strong>${email}</strong> is your email address by clicking the button below:
-      </p>
-      <div style="text-align: center; margin: 28px 0;">
-        <a href="${verifyLink}" style="display: inline-block; background: #00d4ff; color: #071321; text-decoration: none; font-weight: 700; font-size: 15px; padding: 13px 28px; border-radius: 10px;">
-          ✅ Verify My Email Address
-        </a>
-      </div>
-      <p style="margin: 0 0 14px; font-size: 13px; line-height: 1.6; color: #94a3b8;">
-        Want to use a different email address instead? Simply log in at <a href="https://irishfishinghub.com/" style="color: #00d4ff;">irishfishinghub.com</a>, open your <strong>Profile → Account Security</strong>, and tap <strong>Change Email</strong>.
-      </p>
-      <p style="margin: 0 0 10px; font-size: 12px; color: #64748b; word-break: break-all;">
-        If the button doesn't work, copy and paste this link into your browser:<br>
-        <a href="${verifyLink}" style="color: #38bdf8;">${verifyLink}</a>
-      </p>
-    </div>
-    <div style="background: rgba(0,0,0,0.25); padding: 16px 28px; text-align: center; font-size: 12px; color: #64748b; border-top: 1px solid rgba(255,255,255,0.06);">
-      Tight lines,<br>
-      <strong style="color: #cbd5e1;">The Irish Fishing Hub Team</strong> • <a href="mailto:${SENDER_EMAIL}" style="color: #00d4ff; text-decoration: none;">${SENDER_EMAIL}</a>
-    </div>
-  </div>`;
+  const safeEmail = escapeHtmlAttr(email);
+  const safeHref = escapeHtmlAttr(verifyLink);
+  return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
+<body style="margin:0; padding:16px; background-color:#07111e; font-family: Arial, Helvetica, sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px; margin:0 auto; background-color:#0d1b2a; color:#e2e8f0; border-radius:14px; border:1px solid #1e3a5f;">
+    <tr>
+      <td align="center" style="background-color:#0a192f; padding:26px 28px; border-bottom:1px solid #1e3a5f; border-radius:14px 14px 0 0;">
+        <h1 style="margin:0; color:#00d4ff; font-size:22px; font-family: Arial, Helvetica, sans-serif;">Irish Fishing Hub</h1>
+        <p style="margin:6px 0 0; color:#94a3b8; font-size:13px;">Verify Your Account Email Address</p>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:28px;">
+        <p style="margin:0 0 14px; font-size:15px; line-height:1.6; color:#e2e8f0;">Hi <strong>${safeName}</strong>,</p>
+        <p style="margin:0 0 22px; font-size:14.5px; line-height:1.65; color:#cbd5e1;">
+          We've upgraded <strong>Irish Fishing Hub</strong> with stronger account security and self-service password resets. Please confirm that <strong>${safeEmail}</strong> is your email address by tapping the button below:
+        </p>
+
+        <!-- Bulletproof clickable button for Gmail, Apple Mail & Outlook -->
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin: 24px auto;">
+          <tr>
+            <td align="center" bgcolor="#00d4ff" style="border-radius:10px; background-color:#00d4ff;">
+              <a href="${safeHref}" target="_blank" rel="noopener noreferrer"
+                 style="display:block; padding:15px 34px; font-family: Arial, Helvetica, sans-serif; font-size:16px; font-weight:bold; color:#071321; text-decoration:none; border-radius:10px; border:1px solid #00d4ff;">
+                Verify My Email Address
+              </a>
+            </td>
+          </tr>
+        </table>
+
+        <p style="margin:20px 0 14px; font-size:13px; line-height:1.6; color:#94a3b8;">
+          Want to use a different email address instead? Simply log in at <a href="https://irishfishinghub.com/" target="_blank" style="color:#00d4ff;">irishfishinghub.com</a>, open <strong>Profile &rarr; Account Security</strong>, and tap <strong>Change Email</strong>.
+        </p>
+        <p style="margin:0; font-size:12px; line-height:1.5; color:#64748b; word-break:break-all;">
+          Or copy and paste this direct link into your browser:<br>
+          <a href="${safeHref}" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;">${safeHref}</a>
+        </p>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" style="background-color:#091523; padding:16px 28px; font-size:12px; color:#64748b; border-top:1px solid #162a42; border-radius:0 0 14px 14px;">
+        Tight lines,<br>
+        <strong style="color:#cbd5e1;">The Irish Fishing Hub Team</strong> &bull; <a href="mailto:${SENDER_EMAIL}" style="color:#00d4ff; text-decoration:none;">${SENDER_EMAIL}</a>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
 }
 
 function sleep(ms) {
