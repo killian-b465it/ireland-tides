@@ -378,6 +378,9 @@ function loadUsersTable() {
     const strikeBadgeHtml = strikeCount > 0
       ? `<span class="strike-badge ${strikeCount >= 3 ? 'maxed' : ''}" title="${strikeCount} active strike(s)">⚠️ ${strikeCount}/3</span>`
       : '';
+    const verifyBadgeHtml = u.emailVerified === true
+      ? '<span class="verified-email-pill" style="margin-left:6px; font-size:0.65rem; padding:1px 6px;" title="Email Verified">✓</span>'
+      : (u.authUid ? '<span class="verified-email-pill unverified" style="margin-left:6px; font-size:0.65rem; padding:1px 6px;" title="Email Unverified">Unverified</span>' : '');
 
     let actionsHtml = '';
     if (callerIsAdmin) {
@@ -410,7 +413,7 @@ function loadUsersTable() {
       return `
         <tr>
           <td>${sanitizeHTML(userName)} ${strikeBadgeHtml}</td>
-          <td style="font-size: 0.8rem;">${sanitizeHTML(userEmail)}</td>
+          <td style="font-size: 0.8rem;">${sanitizeHTML(userEmail)}${verifyBadgeHtml}</td>
           <td><code style="font-size: 0.8rem;">${sanitizeHTML(pwd)}</code></td>
           <td>${roleBadgeHtml}</td>
           <td><span class="badge ${plan === 'pro' ? 'pro' : ''}">${plan.toUpperCase()}</span></td>
@@ -445,7 +448,7 @@ function loadUsersTable() {
       return `
         <tr>
           <td>${sanitizeHTML(userName)} ${strikeBadgeHtml}</td>
-          <td style="font-size: 0.8rem;">${sanitizeHTML(userEmail)}</td>
+          <td style="font-size: 0.8rem;">${sanitizeHTML(userEmail)}${verifyBadgeHtml}</td>
           <td>${roleBadgeHtml}</td>
           <td><span class="badge ${plan === 'pro' ? 'pro' : ''}">${plan.toUpperCase()}</span></td>
           <td>${joinDate}</td>

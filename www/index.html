@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="style.css?v=3.5.7">
+  <link rel="stylesheet" href="style.css?v=3.5.8">
 
 
   <!-- Firebase SDK -->
@@ -958,11 +958,17 @@
             👁️
           </button>
         </div>
-        <label class="auth-remember"
-          style="display:flex; align-items:center; gap:8px; margin: 10px 0; font-size: 0.9rem; cursor: pointer;">
-          <input type="checkbox" id="auth-remember" checked>
-          <span>Remember me</span>
-        </label>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin: 10px 0;">
+          <label class="auth-remember"
+            style="display:flex; align-items:center; gap:8px; margin: 0; font-size: 0.9rem; cursor: pointer;">
+            <input type="checkbox" id="auth-remember" checked>
+            <span>Remember me</span>
+          </label>
+          <a href="javascript:void(0)" id="auth-forgot-link" onclick="handleForgotPassword()"
+            style="font-size: 0.85rem; color: var(--accent-primary); text-decoration: none;">Forgot password?</a>
+        </div>
+
+        <div id="auth-status-banner" style="display:none; padding:10px 12px; border-radius:8px; margin-bottom:12px; font-size:0.85rem; line-height:1.4;"></div>
 
         <label id="auth-terms-container"
           style="display:none; align-items:flex-start; gap:8px; margin: 0 0 15px 0; font-size: 0.8rem; cursor: pointer;">
@@ -1171,7 +1177,20 @@
         </div>
         <div class="profile-status">
           <span id="profile-plan-badge" class="plan-badge">FREE PLAN</span>
+          <span id="profile-verified-pill" class="verified-email-pill" style="display: none;">✓ Verified</span>
           <button class="btn btn-sm btn-outline" id="profile-upgrade-btn" onclick="openPremiumModal()">Upgrade</button>
+        </div>
+      </div>
+
+      <!-- Email Verification Banner (shown for unverified Firebase Auth users) -->
+      <div id="profile-verify-banner" style="display: none; background: rgba(255, 171, 0, 0.12); border: 1px solid rgba(255, 171, 0, 0.4); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px;">
+        <div style="font-size: 0.85rem; color: #ffe29a; margin-bottom: 10px; line-height: 1.4;">
+          <strong>⚠️ Verify your email address</strong><br>
+          Check your inbox (and spam folder) for your verification link from Irish Fishing Hub.
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-sm btn-primary" id="btn-resend-verify" onclick="resendVerificationEmail()">📧 Resend Email</button>
+          <button type="button" class="btn btn-sm btn-outline" onclick="refreshEmailVerificationStatus()">🔄 I've Verified</button>
         </div>
       </div>
 
@@ -1245,6 +1264,29 @@
         <button class="btn btn-outline" style="flex: 1; justify-content: center; display: flex; gap: 8px; border-color: #ffab00; color: #ffab00;" onclick="openAnalyticsModal()">
            📈 Deep Analytics
         </button>
+      </div>
+
+      <!-- Account Security Card -->
+      <div id="profile-security-section" style="margin-top: 14px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 12px 14px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <div>
+            <div style="font-size: 0.75rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.06em;">🔒 Account Security</div>
+            <div id="profile-security-email" style="font-size: 0.82rem; color: var(--text-muted); margin-top: 2px;"></div>
+          </div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-sm btn-outline" onclick="toggleChangePasswordForm()" style="padding: 4px 10px; font-size: 0.78rem;">🔑 Change Password</button>
+            <button type="button" class="btn btn-sm btn-outline" onclick="sendProfilePasswordReset()" style="padding: 4px 10px; font-size: 0.78rem;">📧 Email Reset Link</button>
+          </div>
+        </div>
+        <div id="change-password-form" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08);">
+          <input type="password" id="profile-current-password" class="auth-input" placeholder="Current password" style="margin-bottom: 8px;">
+          <input type="password" id="profile-new-password" class="auth-input" placeholder="New password (min 6 characters)" style="margin-bottom: 8px;">
+          <input type="password" id="profile-confirm-password" class="auth-input" placeholder="Confirm new password" style="margin-bottom: 10px;">
+          <div style="display: flex; gap: 8px; justify-content: flex-end;">
+            <button type="button" class="btn btn-sm btn-outline" onclick="toggleChangePasswordForm(false)">Cancel</button>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-save-new-password" onclick="handleChangePassword()">Update Password</button>
+          </div>
+        </div>
       </div>
 
       <div class="modal-actions" style="justify-content: space-between; margin-top: 20px;">
@@ -3031,10 +3073,10 @@
   <script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.min.js"></script>
   <script src="https://js.stripe.com/v3/"></script>
   <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.2/dist/browser-image-compression.js"></script>
-  <script src="app.js?v=3.5.7"></script>
-  <script src="marketplace.js?v=3.5.7"></script>
-  <script src="sponsors.js?v=3.5.7"></script>
-  <script src="team.js?v=3.5.7"></script>
+  <script src="app.js?v=3.5.8"></script>
+  <script src="marketplace.js?v=3.5.8"></script>
+  <script src="sponsors.js?v=3.5.8"></script>
+  <script src="team.js?v=3.5.8"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

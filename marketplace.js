@@ -325,6 +325,7 @@ if (listingPhotoInput) {
 
 window.submitListing = async () => {
   if (!state.user) return openAuthModal();
+  if (typeof requireVerifiedEmailForAction === 'function' && !requireVerifiedEmailForAction('posting a marketplace listing')) return;
   const title = document.getElementById('listing-title').value.trim();
   const price = document.getElementById('listing-price').value.trim();
   const category = document.getElementById('listing-category').value;

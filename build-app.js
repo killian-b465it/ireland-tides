@@ -29,7 +29,8 @@ const includeItems = [
     'sw.js',
     'robots.txt',
     'sitemap.xml',
-    'ads.txt'
+    'ads.txt',
+    'app-ads.txt'
 ];
 
 // Recreate www/ cleanly so stale/removed files don't linger in mobile builds
