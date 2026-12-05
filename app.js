@@ -794,6 +794,8 @@ window.toggleSiteTheme = () => {
   const current = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
   const next = current === 'light' ? 'dark' : 'light';
   document.documentElement.setAttribute('data-theme', next);
+  const meta = document.getElementById('meta-theme-color');
+  if (meta) meta.setAttribute('content', next === 'light' ? '#eef4fa' : '#060e1a');
   try { localStorage.setItem('ifh_theme', next); } catch (e) {}
   syncAppearanceToggleUI();
   refreshChartThemeColors();

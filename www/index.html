@@ -19,13 +19,17 @@
     rel="stylesheet">
 
   <!-- Pre-paint Theme & Colour-Blind Bootstrap (zero flicker) -->
+  <meta name="theme-color" id="meta-theme-color" content="#060e1a">
   <script>
     (function () {
       try {
         var t = localStorage.getItem('ifh_theme') || 'dark';
+        var isLight = t === 'light';
         var cb = localStorage.getItem('ifh_colorblind') === 'true';
-        document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
+        document.documentElement.setAttribute('data-theme', isLight ? 'light' : 'dark');
         document.documentElement.setAttribute('data-colorblind', cb ? 'true' : 'false');
+        var meta = document.getElementById('meta-theme-color');
+        if (meta) meta.setAttribute('content', isLight ? '#eef4fa' : '#060e1a');
       } catch (e) {}
     })();
   </script>
@@ -34,8 +38,8 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="style.css?v=4.0.2">
-  <link rel="stylesheet" href="theme-v4.css?v=4.0.2">
+  <link rel="stylesheet" href="style.css?v=4.0.3">
+  <link rel="stylesheet" href="theme-v4.css?v=4.0.3">
 
 
   <!-- Firebase SDK -->
@@ -3179,10 +3183,10 @@
   <script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.min.js"></script>
   <script src="https://js.stripe.com/v3/"></script>
   <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.2/dist/browser-image-compression.js"></script>
-  <script src="app.js?v=4.0.2"></script>
-  <script src="marketplace.js?v=4.0.2"></script>
-  <script src="sponsors.js?v=4.0.2"></script>
-  <script src="team.js?v=4.0.2"></script>
+  <script src="app.js?v=4.0.3"></script>
+  <script src="marketplace.js?v=4.0.3"></script>
+  <script src="sponsors.js?v=4.0.3"></script>
+  <script src="team.js?v=4.0.3"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

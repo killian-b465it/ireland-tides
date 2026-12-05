@@ -138,13 +138,45 @@ html[data-colorblind="true"] select:focus-visible {
 /* ============================================================
    4. GLOBAL BASE, TYPOGRAPHY & SCROLLBARS
    ============================================================ */
+html {
+    background-color: var(--bg-dark) !important;
+    background-image: var(--bg-canvas-glow) !important;
+    background-repeat: no-repeat !important;
+    background-size: cover !important;
+    min-height: 100%;
+    color-scheme: dark;
+}
+
+html[data-theme="light"] {
+    color-scheme: light;
+}
+
 body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    background: var(--bg-canvas-glow) !important;
-    background-attachment: fixed !important;
+    background-color: var(--bg-dark) !important;
+    background-image: var(--bg-canvas-glow) !important;
+    background-repeat: no-repeat !important;
+    background-size: 100% 100% !important;
     color: var(--text-main) !important;
     -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
     transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+main.page,
+.app-container,
+.sidebar,
+.map-container,
+.directory-container,
+.leaderboard-container,
+.marketplace-container,
+.species-container,
+.admin-container {
+    background-color: transparent !important;
+}
+
+.leaflet-container {
+    background: var(--bg-dark) !important;
 }
 
 h1, h2, h3, .nav-title, .card-title {
