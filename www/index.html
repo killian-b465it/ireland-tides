@@ -38,8 +38,8 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="style.css?v=4.3.0">
-  <link rel="stylesheet" href="theme-v4.css?v=4.3.0">
+  <link rel="stylesheet" href="style.css?v=4.4.0">
+  <link rel="stylesheet" href="theme-v4.css?v=4.4.0">
 
 
   <!-- Firebase SDK -->
@@ -346,13 +346,18 @@
 
         <!-- Location Info -->
         <div class="card fade-in" id="location-card">
-          <div class="card-header">
+          <div class="card-header" style="justify-content: space-between; display: flex; align-items: center; gap: 8px;">
             <span class="card-title">📍 Selected Location</span>
+            <button type="button" class="nearest-station-btn" id="nearest-station-btn" onclick="findNearestStationToMe()" title="Find the closest tide station to your GPS location">
+              <span>🎯</span><span>Nearest to Me</span>
+            </button>
           </div>
+          <div id="nearest-station-status" class="nearest-status-msg" style="display: none;"></div>
           <div id="location-info">
             <div class="empty-state">
               <div class="empty-state-icon">🗺️</div>
               <p>Select a tide station on the map</p>
+              <button type="button" class="btn btn-sm btn-outline nearest-empty-cta" onclick="findNearestStationToMe()">🎯 Use My Location</button>
             </div>
           </div>
         </div>
@@ -3284,11 +3289,11 @@
   <script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.min.js"></script>
   <script src="https://js.stripe.com/v3/"></script>
   <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.2/dist/browser-image-compression.js"></script>
-  <script src="app.js?v=4.3.1"></script>
-  <script src="marketplace.js?v=4.3.0"></script>
-  <script src="news.js?v=4.3.0"></script>
-  <script src="sponsors.js?v=4.3.0"></script>
-  <script src="team.js?v=4.3.0"></script>
+  <script src="app.js?v=4.4.0"></script>
+  <script src="marketplace.js?v=4.4.0"></script>
+  <script src="news.js?v=4.4.0"></script>
+  <script src="sponsors.js?v=4.4.0"></script>
+  <script src="team.js?v=4.4.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

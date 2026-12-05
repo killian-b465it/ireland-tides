@@ -847,7 +847,7 @@ window.ensureAdminModuleLoaded = () => {
   if (_adminModulePromise) return _adminModulePromise;
   _adminModulePromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'admin.js?v=4.3.0';
+    script.src = 'admin.js?v=4.4.0';
     script.onload = () => resolve();
     script.onerror = (err) => {
       _adminModulePromise = null;
@@ -1261,6 +1261,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const initialHashPage = (window.location.hash || '').replace(/^#/, '').trim();
   const validHashPage = initialHashPage && document.getElementById(`page-${initialHashPage}`) ? initialHashPage : 'home';
   showPage(validHashPage, true);
+  try {
+    handleInitialStationDeepLink();
+  } catch (e) {
+    console.warn('Station deep-link init failed:', e);
+  }
 });
 
 // [BETA BANNER LOGIC REMOVED FOR V1.1.0]
@@ -2172,10 +2177,16 @@ function updateLocationInfo(station) {
   container.innerHTML = `
     <div class="location-header-row">
       <h2 class="location-name">${station.name}</h2>
-      <button type="button" class="location-fav-btn ${isFav ? 'is-fav' : ''}" data-fav-station="${station.id}" onclick="toggleFavouriteStation('${safeId}', event)" title="${isFav ? 'Remove from Favourite Marks' : 'Save to Favourite Marks'}">
-        <span class="fav-star-glyph">${isFav ? '★' : '☆'}</span>
-        <span>${isFav ? 'Saved' : 'Save'}</span>
-      </button>
+      <div class="location-action-btns">
+        <button type="button" class="location-fav-btn ${isFav ? 'is-fav' : ''}" data-fav-station="${station.id}" onclick="toggleFavouriteStation('${safeId}', event)" title="${isFav ? 'Remove from Favourite Marks' : 'Save to Favourite Marks'}">
+          <span class="fav-star-glyph">${isFav ? '★' : '☆'}</span>
+          <span>${isFav ? 'Saved' : 'Save'}</span>
+        </button>
+        <button type="button" class="location-share-btn" id="location-share-btn" onclick="shareSelectedStation('${safeId}')" title="Share direct link to this tide station">
+          <span>🔗</span>
+          <span>Share</span>
+        </button>
+      </div>
     </div>
     <div class="location-coords">${station.lat.toFixed(4)}°N, ${Math.abs(station.lon).toFixed(4)}°W</div>
     ${maintHtml}
@@ -9936,3 +9947,163 @@ window.selectRigGuide = (speciesKey) => {
     </div>
   `;
 };
+
+
+// ============================================
+// v4.4.0 — Nearest Station to Me & Share Mark
+// ============================================
+function setNearestStationStatus(message, type = 'info') {
+  const el = document.getElementById('nearest-station-status');
+  if (!el) return;
+  if (!message) {
+    el.style.display = 'none';
+    el.textContent = '';
+    return;
+  }
+  el.className = `nearest-status-msg ${type}`;
+  el.textContent = message;
+  el.style.display = 'block';
+}
+
+window.findNearestStationToMe = () => {
+  const btn = document.getElementById('nearest-station-btn');
+  if (!navigator.geolocation) {
+    setNearestStationStatus('Location services are not supported in this browser.', 'error');
+    return;
+  }
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span>⏳</span><span>Locating...</span>';
+  }
+  setNearestStationStatus('Finding your nearest tide station...', 'info');
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const { latitude, longitude } = pos.coords;
+      let nearest = null;
+      let minDist = Infinity;
+
+      CONFIG.stations.forEach(s => {
+        const d = getDistanceKm(latitude, longitude, s.lat, s.lon);
+        if (d < minDist) {
+          minDist = d;
+          nearest = s;
+        }
+      });
+
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '<span>🎯</span><span>Nearest to Me</span>';
+      }
+
+      if (!nearest) {
+        setNearestStationStatus('Could not match a nearby station.', 'error');
+        return;
+      }
+
+      if (nearest.country && nearest.country !== state.currentRegion && typeof window.setRegion === 'function') {
+        window.setRegion(nearest.country);
+      }
+      selectStation(nearest);
+      const distLabel = minDist < 1 ? `${Math.round(minDist * 1000)}m` : `${minDist.toFixed(1)} km`;
+      setNearestStationStatus(`📍 Closest mark: ${nearest.name} (${distLabel} away)`, 'success');
+    },
+    (err) => {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '<span>🎯</span><span>Nearest to Me</span>';
+      }
+      const msg = err && err.code === 1
+        ? 'Location permission denied. Allow location access in your browser to use Nearest Station.'
+        : 'Unable to get your location right now. Please try again outdoors or select a station on the map.';
+      setNearestStationStatus(msg, 'error');
+    },
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 }
+  );
+};
+
+window.shareSelectedStation = async (stationId) => {
+  const station = CONFIG.stations.find(s => s.id === stationId) || state.selectedStation;
+  if (!station) return;
+
+  const baseOrigin = (window.location.origin && window.location.origin.startsWith('http'))
+    ? window.location.origin
+    : 'https://irishfishinghub.com';
+  const shareUrl = `${baseOrigin}/?station=${encodeURIComponent(station.id)}`;
+
+  const now = new Date();
+  const calc = calculateTideLevel(now, station);
+  const arrow = calc.direction === 'rising' ? 'rising' : calc.direction === 'falling' ? 'falling' : 'slack';
+  const shareTitle = `${station.name} Tides & Fishing Conditions — Irish Fishing Hub`;
+  const shareText = `Check live tides, weather & best fishing windows for ${station.name} (${calc.level.toFixed(1)}m ${arrow}) on Irish Fishing Hub:`;
+
+  const btn = document.getElementById('location-share-btn');
+  const markCopied = (label) => {
+    if (!btn) return;
+    const orig = '<span>🔗</span><span>Share</span>';
+    btn.classList.add('copied');
+    btn.innerHTML = `<span>✓</span><span>${label}</span>`;
+    setTimeout(() => {
+      if (btn) {
+        btn.classList.remove('copied');
+        btn.innerHTML = orig;
+      }
+    }, 2400);
+  };
+
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: shareTitle, text: shareText, url: shareUrl });
+      markCopied('Shared!');
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+  }
+
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(shareUrl);
+      markCopied('Copied!');
+      return;
+    }
+  } catch (e) {}
+
+  try {
+    const tmp = document.createElement('textarea');
+    tmp.value = shareUrl;
+    tmp.style.position = 'fixed';
+    tmp.style.opacity = '0';
+    document.body.appendChild(tmp);
+    tmp.select();
+    document.execCommand('copy');
+    document.body.removeChild(tmp);
+    markCopied('Copied!');
+  } catch (e) {
+    window.prompt('Copy this direct station link:', shareUrl);
+  }
+};
+
+function handleInitialStationDeepLink() {
+  const params = new URLSearchParams(window.location.search);
+  const queryStation = (params.get('station') || '').trim();
+  if (!queryStation) return;
+
+  const lower = queryStation.toLowerCase();
+  const matched = CONFIG.stations.find(s =>
+    String(s.id).toLowerCase() === lower ||
+    String(s.name).toLowerCase() === lower ||
+    String(s.name).toLowerCase().includes(lower)
+  );
+  if (!matched) return;
+
+  showPage('home', true);
+  if (matched.country && matched.country !== state.currentRegion && typeof window.setRegion === 'function') {
+    window.setRegion(matched.country);
+  }
+  setTimeout(() => {
+    selectStation(matched);
+    setNearestStationStatus(`🔗 Opened shared mark: ${matched.name}`, 'info');
+  }, 150);
+}
