@@ -726,6 +726,88 @@ function updateCatchInFirebase(catchId, updates) {
 
 
 // ============================================
+// ============================================
+// Theme (Deep Atlantic / Sunlight Light) & Colour-Blind Mode
+// ============================================
+window.syncAppearanceToggleUI = () => {
+  const theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  const cb = document.documentElement.getAttribute('data-colorblind') === 'true';
+
+  const themeIcon = document.getElementById('nav-theme-icon');
+  const themeBtn = document.getElementById('nav-theme-toggle');
+  const cbBtn = document.getElementById('nav-cb-toggle');
+  const mobileThemeBtn = document.getElementById('mobile-theme-toggle');
+  const mobileCbBtn = document.getElementById('mobile-cb-toggle');
+
+  if (themeIcon) themeIcon.textContent = theme === 'light' ? '🌙' : '☀️';
+  if (themeBtn) {
+    themeBtn.title = theme === 'light' ? 'Switch to Deep Atlantic Dark Mode' : 'Switch to Sunlight Light Mode';
+    themeBtn.classList.toggle('active', theme === 'light');
+  }
+  if (cbBtn) {
+    cbBtn.classList.toggle('active', cb);
+    cbBtn.classList.toggle('cb-active', cb);
+    cbBtn.setAttribute('aria-pressed', cb ? 'true' : 'false');
+    cbBtn.title = cb ? 'Colour-Blind Friendly Mode: ON (Click to turn off)' : 'Colour-Blind Friendly Mode: OFF (Click to enable)';
+  }
+  if (mobileThemeBtn) {
+    mobileThemeBtn.textContent = theme === 'light' ? '🌙 Deep Atlantic' : '☀️ Sunlight Mode';
+    mobileThemeBtn.classList.toggle('active', theme === 'light');
+  }
+  if (mobileCbBtn) {
+    mobileCbBtn.textContent = cb ? '👁️ Colour-Blind: ON' : '👁️ Colour-Blind';
+    mobileCbBtn.classList.toggle('active', cb);
+  }
+};
+
+function refreshChartThemeColors() {
+  if (!state.chart) return;
+  const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+  const isCB = document.documentElement.getAttribute('data-colorblind') === 'true';
+  const tickColor = isLight ? '#475569' : '#7b97b8';
+  const gridColor = isLight ? 'rgba(15, 35, 60, 0.08)' : 'rgba(148, 197, 255, 0.08)';
+  const ds = state.chart.data && state.chart.data.datasets && state.chart.data.datasets[0];
+  if (ds) {
+    const isEstimated = ds.label && ds.label.includes('Estimated');
+    if (isEstimated) {
+      ds.borderColor = isCB ? (isLight ? '#C2410C' : '#E66101') : (isLight ? '#d97706' : '#f59e0b');
+    } else {
+      ds.borderColor = isCB ? (isLight ? '#0072B2' : '#56B4E9') : (isLight ? '#0284c7' : '#22d3ee');
+      ds.backgroundColor = isCB
+        ? (isLight ? 'rgba(0, 114, 178, 0.14)' : 'rgba(86, 180, 233, 0.16)')
+        : (isLight ? 'rgba(2, 132, 199, 0.12)' : 'rgba(34, 211, 238, 0.12)');
+    }
+    ds.borderWidth = isCB ? 3 : 2;
+  }
+  if (state.chart.options && state.chart.options.scales) {
+    ['x', 'y'].forEach(axis => {
+      if (state.chart.options.scales[axis]) {
+        state.chart.options.scales[axis].ticks = { ...(state.chart.options.scales[axis].ticks || {}), color: tickColor };
+        state.chart.options.scales[axis].grid = { ...(state.chart.options.scales[axis].grid || {}), color: gridColor };
+      }
+    });
+  }
+  state.chart.update('none');
+}
+
+window.toggleSiteTheme = () => {
+  const current = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  const next = current === 'light' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  try { localStorage.setItem('ifh_theme', next); } catch (e) {}
+  syncAppearanceToggleUI();
+  refreshChartThemeColors();
+};
+
+window.toggleColorBlindMode = () => {
+  const current = document.documentElement.getAttribute('data-colorblind') === 'true';
+  const next = !current;
+  document.documentElement.setAttribute('data-colorblind', next ? 'true' : 'false');
+  try { localStorage.setItem('ifh_colorblind', next ? 'true' : 'false'); } catch (e) {}
+  syncAppearanceToggleUI();
+  refreshChartThemeColors();
+};
+
 // Desktop Navigation Dropdown Helpers
 window.toggleNavDropdown = (dropdownId, evt) => {
   if (evt) evt.stopPropagation();
@@ -763,7 +845,7 @@ window.ensureAdminModuleLoaded = () => {
   if (_adminModulePromise) return _adminModulePromise;
   _adminModulePromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'admin.js?v=3.5.12';
+    script.src = 'admin.js?v=4.0.0';
     script.onload = () => resolve();
     script.onerror = (err) => {
       _adminModulePromise = null;
@@ -1107,8 +1189,9 @@ document.addEventListener('DOMContentLoaded', () => {
       if (loader) loader.classList.add('hidden');
       sessionStorage.setItem('appLoaded', 'true');
       try { checkLegalConsent(); } catch (e) { console.warn(e); }
-    }, 6500); // 1s delay + 5s fill animation
+    }, 1450); // Snappy v4.0 splash animation
   }
+  try { syncAppearanceToggleUI(); } catch (e) {}
 
   // Verify if current session is still active (not deactivated by admin)
   try { verifySessionStatus(); } catch (e) { console.error('verifySessionStatus failed:', e); }
@@ -2943,13 +3026,21 @@ function displaySwellData(data) {
 function updateChart(data) {
   const ctx = document.getElementById('tide-chart').getContext('2d');
   if (state.chart) state.chart.destroy();
+  const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+  const isCB = document.documentElement.getAttribute('data-colorblind') === 'true';
+  const lineColor = isCB ? (isLight ? '#0072B2' : '#56B4E9') : (isLight ? '#0284c7' : '#22d3ee');
+  const fillColor = isCB
+    ? (isLight ? 'rgba(0, 114, 178, 0.14)' : 'rgba(86, 180, 233, 0.16)')
+    : (isLight ? 'rgba(2, 132, 199, 0.12)' : 'rgba(34, 211, 238, 0.12)');
+  const tickColor = isLight ? '#475569' : '#7b97b8';
+  const gridColor = isLight ? 'rgba(15, 35, 60, 0.08)' : 'rgba(148, 197, 255, 0.08)';
   state.chart = new Chart(ctx, {
     type: 'line',
     data: {
       labels: data.map(r => new Date(r[1]).toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit' })),
-      datasets: [{ label: 'Water Level (m)', data: data.map(r => r[2]), borderColor: '#00d4ff', backgroundColor: 'rgba(0, 212, 255, 0.1)', fill: true, tension: 0.4, pointRadius: 0 }]
+      datasets: [{ label: 'Water Level (m)', data: data.map(r => r[2]), borderColor: lineColor, backgroundColor: fillColor, borderWidth: isCB ? 3 : 2, fill: true, tension: 0.4, pointRadius: 0 }]
     },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { maxTicksLimit: 6, color: '#5a7a94' } }, y: { ticks: { color: '#5a7a94' } } } }
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { maxTicksLimit: 6, color: tickColor }, grid: { color: gridColor } }, y: { ticks: { color: tickColor }, grid: { color: gridColor } } } }
   });
 }
 
@@ -2963,10 +3054,15 @@ function updateCalculatedChart(station) {
     labels.push(t.toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit' }));
     levels.push(calculateTideLevel(t, station).level);
   }
+  const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+  const isCB = document.documentElement.getAttribute('data-colorblind') === 'true';
+  const lineColor = isCB ? (isLight ? '#C2410C' : '#E66101') : (isLight ? '#d97706' : '#f59e0b');
+  const tickColor = isLight ? '#475569' : '#7b97b8';
+  const gridColor = isLight ? 'rgba(15, 35, 60, 0.08)' : 'rgba(148, 197, 255, 0.08)';
   state.chart = new Chart(ctx, {
     type: 'line',
-    data: { labels, datasets: [{ label: 'Estimated (m)', data: levels, borderColor: '#ffab00', fill: false, borderDash: [5, 5], tension: 0.4, pointRadius: 0 }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { maxTicksLimit: 6, color: '#5a7a94' } } } }
+    data: { labels, datasets: [{ label: 'Estimated (m)', data: levels, borderColor: lineColor, borderWidth: isCB ? 3 : 2, fill: false, borderDash: [5, 5], tension: 0.4, pointRadius: 0 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { maxTicksLimit: 6, color: tickColor }, grid: { color: gridColor } }, y: { ticks: { color: tickColor }, grid: { color: gridColor } } } }
   });
 }
 

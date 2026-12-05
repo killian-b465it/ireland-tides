@@ -15,14 +15,27 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
     rel="stylesheet">
+
+  <!-- Pre-paint Theme & Colour-Blind Bootstrap (zero flicker) -->
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('ifh_theme') || 'dark';
+        var cb = localStorage.getItem('ifh_colorblind') === 'true';
+        document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
+        document.documentElement.setAttribute('data-colorblind', cb ? 'true' : 'false');
+      } catch (e) {}
+    })();
+  </script>
 
   <!-- Leaflet CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="style.css?v=3.5.12">
+  <link rel="stylesheet" href="style.css?v=4.0.0">
+  <link rel="stylesheet" href="theme-v4.css?v=4.0.0">
 
 
   <!-- Firebase SDK -->
@@ -190,9 +203,16 @@
       </div>
 
       <div class="nav-right">
-        <button onclick="window.open('https://www.buymeacoffee.com/AppDev21', '_blank')" class="btn"
-          style="padding: 8px 14px; margin-right: 10px; display: flex; align-items: center; justify-content: center; gap: 8px; color: #ffab00 !important; border: 2px solid #ffab00 !important; background: rgba(255, 171, 0, 0.1); white-space: nowrap; cursor: pointer; min-height: 44px; min-width: 44px; border-radius: 12px;">
-          <span style="font-size: 1.5rem;">☕</span> <span class="support-text" style="font-size: 1rem; font-weight: bold;">Support Dev</span>
+        <div class="nav-display-toggles" role="group" aria-label="Display settings">
+          <button type="button" class="nav-icon-toggle" id="nav-theme-toggle" onclick="toggleSiteTheme()" title="Switch between Deep Atlantic Dark & Sunlight Light mode" aria-label="Toggle Light/Dark theme">
+            <span id="nav-theme-icon">☀️</span>
+          </button>
+          <button type="button" class="nav-icon-toggle" id="nav-cb-toggle" onclick="toggleColorBlindMode()" title="Toggle Colour-Blind Friendly Mode (Okabe–Ito high-contrast palette)" aria-label="Toggle Colour-Blind Friendly mode" aria-pressed="false">
+            <span>👁️</span><span class="toggle-label">CB</span>
+          </button>
+        </div>
+        <button onclick="window.open('https://www.buymeacoffee.com/AppDev21', '_blank')" class="nav-support-pill" title="Support Irish Fishing Hub">
+          <span>☕</span> <span class="support-text">Support</span>
         </button>
         <div class="nav-auth">
           <button class="btn btn-sm btn-outline" id="login-btn" onclick="openAuthModal()">Login/Signup</button>
@@ -249,6 +269,13 @@
 
       <a href="javascript:void(0)" class="mobile-menu-link admin-only" id="mobile-nav-admin"
         onclick="showPage('admin'); closeMobileMenu()" style="display: none;">🛡️ Admin Dashboard</a>
+
+      <div class="menu-divider"></div>
+      <div class="menu-section-header">APPEARANCE &amp; ACCESSIBILITY</div>
+      <div class="mobile-appearance-row">
+        <button type="button" class="mobile-appearance-btn" id="mobile-theme-toggle" onclick="toggleSiteTheme()">☀️ Sunlight Mode</button>
+        <button type="button" class="mobile-appearance-btn" id="mobile-cb-toggle" onclick="toggleColorBlindMode()">👁️ Colour-Blind</button>
+      </div>
 
       <div class="menu-divider"></div>
       <div class="menu-footer-links">
@@ -3152,10 +3179,10 @@
   <script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.min.js"></script>
   <script src="https://js.stripe.com/v3/"></script>
   <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.2/dist/browser-image-compression.js"></script>
-  <script src="app.js?v=3.5.12"></script>
-  <script src="marketplace.js?v=3.5.12"></script>
-  <script src="sponsors.js?v=3.5.12"></script>
-  <script src="team.js?v=3.5.12"></script>
+  <script src="app.js?v=4.0.0"></script>
+  <script src="marketplace.js?v=4.0.0"></script>
+  <script src="sponsors.js?v=4.0.0"></script>
+  <script src="team.js?v=4.0.0"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

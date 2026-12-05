@@ -25,6 +25,7 @@ const includeItems = [
     'sponsors.js',
     'loading.css',
     'style.css',
+    'theme-v4.css',
     'manifest.json',
     'sw.js',
     'robots.txt',

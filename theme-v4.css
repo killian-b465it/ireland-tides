@@ -1,0 +1,778 @@
+/**
+ * Irish Fishing Hub — v4.0 1-Year Anniversary Visual Refresh
+ * Default: Deep Atlantic Dark (Pro Marine Glass UI)
+ * Optional: Sunlight Light Mode (html[data-theme="light"])
+ * Accessibility: Colour-Blind Friendly Palette (html[data-colorblind="true"])
+ */
+
+/* ============================================================
+   1. DESIGN TOKENS — DEEP ATLANTIC DARK (DEFAULT)
+   ============================================================ */
+:root {
+    --bg-dark: #060e1a;
+    --bg-canvas-glow: radial-gradient(1200px 600px at 15% -10%, rgba(14, 165, 233, 0.14), transparent 60%),
+                      radial-gradient(900px 500px at 85% 0%, rgba(20, 184, 166, 0.10), transparent 55%),
+                      linear-gradient(180deg, #060e1a 0%, #091526 55%, #060e1a 100%);
+    --bg-card: #0e1c30;
+    --bg-card-elevated: linear-gradient(180deg, rgba(18, 34, 58, 0.92) 0%, rgba(12, 23, 40, 0.96) 100%);
+    --bg-card-hover: #162945;
+    --bg-surface-subtle: rgba(255, 255, 255, 0.035);
+    --bg-input: rgba(7, 16, 30, 0.72);
+
+    --accent-primary: #22d3ee;
+    --accent-secondary: #0ea5e9;
+    --accent-success: #10b981;
+    --accent-warning: #f59e0b;
+    --accent-danger: #f43f5e;
+
+    --text-main: #edf4ff;
+    --text-primary: #f8fbff;
+    --text-secondary: #9fb3cc;
+    --text-muted: #6c84a3;
+
+    --glass: rgba(8, 17, 32, 0.82);
+    --border-glass: rgba(148, 197, 255, 0.14);
+    --border-strong: rgba(56, 189, 248, 0.35);
+    --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --shadow-card: 0 10px 30px -10px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-lg: 0 20px 44px -12px rgba(0, 0, 0, 0.65);
+
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-pill: 999px;
+}
+
+/* ============================================================
+   2. SUNLIGHT LIGHT MODE (HIGH-CONTRAST OUTDOOR DAYLIGHT)
+   ============================================================ */
+html[data-theme="light"] {
+    --bg-dark: #eef4fa;
+    --bg-canvas-glow: radial-gradient(1100px 550px at 12% -10%, rgba(2, 132, 199, 0.10), transparent 60%),
+                      radial-gradient(900px 500px at 88% 0%, rgba(13, 148, 136, 0.08), transparent 55%),
+                      linear-gradient(180deg, #f3f7fc 0%, #e9f1f8 100%);
+    --bg-card: #ffffff;
+    --bg-card-elevated: linear-gradient(180deg, #ffffff 0%, #fafdff 100%);
+    --bg-card-hover: #f1f7fd;
+    --bg-surface-subtle: rgba(15, 35, 60, 0.04);
+    --bg-input: #f8fbff;
+
+    --accent-primary: #0284c7;
+    --accent-secondary: #0369a1;
+    --accent-success: #059669;
+    --accent-warning: #d97706;
+    --accent-danger: #dc2626;
+
+    --text-main: #0c1f35;
+    --text-primary: #071526;
+    --text-secondary: #37516d;
+    --text-muted: #5d7691;
+
+    --glass: rgba(255, 255, 255, 0.88);
+    --border-glass: rgba(15, 35, 60, 0.12);
+    --border-strong: rgba(2, 132, 199, 0.38);
+    --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    --shadow-card: 0 8px 24px -8px rgba(15, 35, 60, 0.10), 0 1px 3px rgba(15, 35, 60, 0.06);
+    --shadow-lg: 0 20px 44px -12px rgba(15, 35, 60, 0.16);
+}
+
+/* ============================================================
+   3. COLOUR-BLIND FRIENDLY MODE (OKABE–ITO SAFE PALETTE)
+   Safe for Deuteranopia, Protanopia & Tritanopia
+   ============================================================ */
+html[data-colorblind="true"] {
+    --accent-primary: #56B4E9;   /* Sky Blue */
+    --accent-secondary: #0072B2; /* Deep Blue */
+    --accent-success: #56B4E9;   /* Blue replaces Green for positive/live */
+    --accent-warning: #F0E442;   /* High-Contrast Yellow-Gold */
+    --accent-danger: #E66101;    /* Vermilion Orange replaces Red */
+    --border-strong: rgba(86, 180, 233, 0.55);
+}
+
+html[data-theme="light"][data-colorblind="true"] {
+    --accent-primary: #0072B2;   /* Strong Deep Blue */
+    --accent-secondary: #005282;
+    --accent-success: #0072B2;
+    --accent-warning: #B45309;   /* Deep Ochre Amber */
+    --accent-danger: #C2410C;    /* Deep Vermilion Orange */
+    --border-strong: rgba(0, 114, 178, 0.55);
+}
+
+/* Extra non-colour structural cues when Colour-Blind Mode is active */
+html[data-colorblind="true"] .live-dot {
+    background: var(--accent-success) !important;
+    box-shadow: 0 0 0 2px var(--bg-dark), 0 0 0 4px var(--accent-success) !important;
+}
+
+html[data-colorblind="true"] .badge.active,
+html[data-colorblind="true"] .verified-email-pill:not(.unverified) {
+    background: rgba(86, 180, 233, 0.2) !important;
+    border: 1.5px solid var(--accent-primary) !important;
+    color: var(--accent-primary) !important;
+}
+
+html[data-colorblind="true"] .badge.inactive,
+html[data-colorblind="true"] .btn-danger,
+html[data-colorblind="true"] .strike-badge {
+    border-style: dashed !important;
+    border-width: 1.5px !important;
+    border-color: var(--accent-danger) !important;
+    color: var(--accent-danger) !important;
+    background: rgba(230, 97, 1, 0.14) !important;
+}
+
+html[data-colorblind="true"] .verified-email-pill.unverified {
+    border: 1.5px dotted var(--accent-warning) !important;
+    color: var(--accent-warning) !important;
+    background: rgba(240, 228, 66, 0.14) !important;
+}
+
+html[data-colorblind="true"] a:focus-visible,
+html[data-colorblind="true"] button:focus-visible,
+html[data-colorblind="true"] input:focus-visible,
+html[data-colorblind="true"] select:focus-visible {
+    outline: 2.5px solid var(--accent-warning) !important;
+    outline-offset: 2px;
+}
+
+/* ============================================================
+   4. GLOBAL BASE, TYPOGRAPHY & SCROLLBARS
+   ============================================================ */
+body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--bg-canvas-glow) !important;
+    background-attachment: fixed !important;
+    color: var(--text-main) !important;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+h1, h2, h3, .nav-title, .card-title {
+    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif;
+    letter-spacing: -0.015em;
+}
+
+#current-time,
+.tide-height,
+.tide-time,
+.stat-value,
+.mono-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Sleek Custom Scrollbars */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.26);
+    border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(148, 163, 184, 0.45);
+}
+
+/* ============================================================
+   5. NAVBAR & THEME / COLOUR-BLIND CONTROLS
+   ============================================================ */
+.navbar {
+    height: 64px !important;
+    background: var(--glass) !important;
+    backdrop-filter: blur(18px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
+    border-bottom: 1px solid var(--border-glass) !important;
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.16);
+}
+
+body {
+    padding-top: 64px !important;
+}
+
+.nav-title {
+    font-weight: 800 !important;
+    font-size: 1.12rem !important;
+    background: linear-gradient(135deg, var(--text-primary) 20%, var(--accent-primary) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent !important;
+}
+
+.nav-link {
+    font-weight: 600 !important;
+    font-size: 0.85rem !important;
+    padding: 7px 11px !important;
+    border-radius: 10px !important;
+    color: var(--text-secondary) !important;
+}
+
+.nav-link:hover,
+.nav-link.active {
+    color: var(--accent-primary) !important;
+    background: rgba(34, 211, 238, 0.12) !important;
+}
+
+.nav-link-highlight {
+    color: var(--accent-primary) !important;
+}
+
+.nav-dropdown-menu {
+    background: var(--bg-card) !important;
+    border: 1px solid var(--border-glass) !important;
+    box-shadow: var(--shadow-lg) !important;
+    border-radius: 14px !important;
+    padding: 8px !important;
+}
+
+.nav-dropdown-item {
+    color: var(--text-secondary) !important;
+    border-radius: 9px !important;
+}
+
+.nav-dropdown-item:hover,
+.nav-dropdown-item.active {
+    color: var(--accent-primary) !important;
+    background: var(--bg-surface-subtle) !important;
+}
+
+/* Refined Support Dev Pill */
+.nav-support-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 12px;
+    height: 36px;
+    border-radius: var(--radius-pill);
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.38);
+    color: #fbbf24;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.2s ease;
+}
+
+.nav-support-pill:hover {
+    background: rgba(245, 158, 11, 0.22);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(245, 158, 11, 0.2);
+}
+
+html[data-theme="light"] .nav-support-pill {
+    background: rgba(217, 119, 6, 0.10);
+    border-color: rgba(217, 119, 6, 0.4);
+    color: #b45309;
+}
+
+/* Theme & Colour-Blind Quick Toggle Group */
+.nav-display-toggles {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-surface-subtle);
+    border: 1px solid var(--border-glass);
+}
+
+.nav-icon-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 30px;
+    min-width: 32px;
+    padding: 0 8px;
+    border-radius: var(--radius-pill);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    font-family: inherit;
+    white-space: nowrap;
+}
+
+.nav-icon-toggle:hover {
+    color: var(--text-primary);
+    background: rgba(148, 163, 184, 0.14);
+}
+
+.nav-icon-toggle.active {
+    background: rgba(34, 211, 238, 0.18);
+    border-color: var(--border-strong);
+    color: var(--accent-primary);
+}
+
+html[data-colorblind="true"] .nav-icon-toggle.cb-active {
+    background: rgba(86, 180, 233, 0.22);
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+}
+
+@media (max-width: 640px) {
+    .nav-support-pill .support-text,
+    .nav-icon-toggle .toggle-label {
+        display: none;
+    }
+    .nav-support-pill {
+        padding: 0 9px;
+    }
+}
+
+/* Mobile Menu Polish */
+.mobile-menu {
+    background: var(--bg-card) !important;
+    border-left: 1px solid var(--border-glass) !important;
+    box-shadow: var(--shadow-lg) !important;
+}
+
+.mobile-menu-link {
+    color: var(--text-secondary) !important;
+    border-radius: 10px !important;
+}
+
+.mobile-menu-link:hover,
+.mobile-menu-link.active {
+    color: var(--accent-primary) !important;
+    background: var(--bg-surface-subtle) !important;
+}
+
+.hamburger-btn {
+    border-radius: 10px !important;
+    border: 1px solid var(--border-glass) !important;
+    background: var(--bg-surface-subtle) !important;
+}
+
+html[data-theme="light"] .hamburger-btn span {
+    background: var(--text-main) !important;
+}
+
+/* ============================================================
+   6. UNIFIED SEGMENTED DASHBOARD CONTROL BAR
+   ============================================================ */
+.fishing-mode-toggle-wrapper {
+    padding: 12px 16px 4px !important;
+}
+
+.fishing-mode-toggle {
+    background: var(--bg-card-elevated) !important;
+    border: 1px solid var(--border-glass) !important;
+    box-shadow: var(--shadow-card), var(--inner-highlight) !important;
+    border-radius: var(--radius-pill) !important;
+    padding: 6px 14px !important;
+    backdrop-filter: blur(14px);
+    gap: 10px !important;
+}
+
+.region-selector .btn {
+    border-radius: var(--radius-pill) !important;
+    font-weight: 700 !important;
+    transition: all 0.2s ease;
+}
+
+.region-selector .btn.active {
+    background: var(--accent-primary) !important;
+    color: #061322 !important;
+    border-color: var(--accent-primary) !important;
+    box-shadow: 0 2px 10px rgba(34, 211, 238, 0.35);
+}
+
+html[data-theme="light"] .region-selector .btn.active {
+    color: #ffffff !important;
+}
+
+.filter-toggle-btn-inline {
+    border-radius: var(--radius-pill) !important;
+    border: 1px solid var(--border-glass) !important;
+    background: var(--bg-surface-subtle) !important;
+    color: var(--text-main) !important;
+    font-weight: 600 !important;
+    transition: all 0.2s ease !important;
+}
+
+.filter-toggle-btn-inline:hover {
+    border-color: var(--border-strong) !important;
+    color: var(--accent-primary) !important;
+}
+
+/* ============================================================
+   7. CARDS, BUTTONS, INPUTS & MODALS
+   ============================================================ */
+.card,
+.admin-card,
+.club-card,
+.species-card,
+.shop-card,
+.sponsor-card,
+.team-card,
+.content-card {
+    background: var(--bg-card-elevated) !important;
+    border: 1px solid var(--border-glass) !important;
+    border-radius: var(--radius-lg) !important;
+    box-shadow: var(--shadow-card), var(--inner-highlight) !important;
+    transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.club-card:hover,
+.species-card:hover,
+.shop-card:hover,
+.sponsor-card:hover,
+.team-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--border-strong) !important;
+    box-shadow: var(--shadow-lg), var(--inner-highlight) !important;
+}
+
+.card-header {
+    border-bottom: 1px solid var(--border-glass) !important;
+    padding-bottom: 12px !important;
+}
+
+.card-title {
+    font-weight: 700 !important;
+    color: var(--text-primary) !important;
+    font-size: 0.96rem !important;
+}
+
+/* Map Frame Polish */
+#map,
+#community-map,
+#depth-map {
+    border-radius: var(--radius-lg) !important;
+    border: 1px solid var(--border-glass) !important;
+    box-shadow: var(--shadow-card) !important;
+}
+
+/* Buttons */
+.btn {
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.01em;
+    transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.btn-primary {
+    background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary)) !important;
+    color: #041220 !important;
+    border: 1px solid transparent !important;
+    font-weight: 700 !important;
+    box-shadow: 0 4px 14px rgba(14, 165, 233, 0.28);
+}
+
+html[data-theme="light"] .btn-primary {
+    color: #ffffff !important;
+    box-shadow: 0 4px 14px rgba(2, 132, 199, 0.26);
+}
+
+.btn-primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    filter: brightness(1.06);
+    box-shadow: 0 6px 20px rgba(14, 165, 233, 0.4);
+}
+
+.btn-outline {
+    border: 1px solid var(--border-strong) !important;
+    color: var(--accent-primary) !important;
+    background: transparent !important;
+}
+
+.btn-outline:hover:not(:disabled) {
+    background: rgba(34, 211, 238, 0.12) !important;
+    transform: translateY(-1px);
+}
+
+/* Inputs & Selects */
+.auth-input,
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="number"],
+textarea,
+select {
+    background: var(--bg-input) !important;
+    color: var(--text-main) !important;
+    border: 1px solid var(--border-glass) !important;
+    border-radius: 10px !important;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.auth-input:focus,
+input:focus,
+textarea:focus,
+select:focus {
+    outline: none !important;
+    border-color: var(--accent-primary) !important;
+    box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.18) !important;
+}
+
+/* Modals */
+.modal {
+    backdrop-filter: blur(8px) !important;
+    -webkit-backdrop-filter: blur(8px) !important;
+}
+
+.modal-content {
+    background: var(--bg-card-elevated) !important;
+    border: 1px solid var(--border-glass) !important;
+    border-radius: 18px !important;
+    box-shadow: var(--shadow-lg), var(--inner-highlight) !important;
+    color: var(--text-main) !important;
+}
+
+/* ============================================================
+   8. LEGAL CONSENT OVERLAY & COOKIE BANNER CONTRAST FIX
+   ============================================================ */
+.legal-overlay {
+    backdrop-filter: blur(14px) !important;
+    background: rgba(5, 11, 22, 0.84) !important;
+}
+
+html[data-theme="light"] .legal-overlay {
+    background: rgba(15, 35, 60, 0.55) !important;
+}
+
+.legal-consent-card {
+    background: var(--bg-card-elevated) !important;
+    border: 1px solid var(--border-strong) !important;
+    border-radius: 20px !important;
+    box-shadow: var(--shadow-lg), var(--inner-highlight) !important;
+    color: var(--text-main) !important;
+}
+
+.legal-item {
+    background: var(--bg-surface-subtle) !important;
+    border: 1px solid var(--border-glass) !important;
+    border-radius: 12px !important;
+    transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.legal-item:hover {
+    border-color: var(--border-strong) !important;
+}
+
+.legal-item .custom-check {
+    width: 22px !important;
+    height: 22px !important;
+    min-width: 22px !important;
+    border: 2px solid var(--accent-primary) !important;
+    background: rgba(34, 211, 238, 0.08) !important;
+    border-radius: 6px !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.18s ease !important;
+}
+
+.legal-item input[type="checkbox"]:checked + .custom-check {
+    background: var(--accent-primary) !important;
+    border-color: var(--accent-primary) !important;
+    box-shadow: 0 0 12px rgba(34, 211, 238, 0.45);
+}
+
+.legal-item .legal-text {
+    color: var(--text-main) !important;
+}
+
+#legal-continue-btn:disabled {
+    opacity: 0.48 !important;
+    cursor: not-allowed !important;
+    filter: grayscale(0.4);
+}
+
+/* Cookie Banner */
+#cookie-banner,
+.cookie-banner {
+    background: var(--bg-card) !important;
+    border-top: 1px solid var(--border-strong) !important;
+    color: var(--text-main) !important;
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.28) !important;
+}
+
+/* ============================================================
+   9. COMMUNITY FEED, LEADERBOARD & STATION LIST POLISH
+   ============================================================ */
+.catch-card,
+.post-card {
+    background: var(--bg-card-elevated) !important;
+    border: 1px solid var(--border-glass) !important;
+    border-radius: 14px !important;
+    box-shadow: var(--shadow-card) !important;
+}
+
+.podium-card,
+.leaderboard-row {
+    background: var(--bg-card-elevated) !important;
+    border: 1px solid var(--border-glass) !important;
+    border-radius: 14px !important;
+    box-shadow: var(--shadow-card) !important;
+}
+
+.station-item {
+    border-radius: 10px !important;
+    border: 1px solid transparent !important;
+    transition: all 0.18s ease !important;
+}
+
+.station-item:hover {
+    background: var(--bg-surface-subtle) !important;
+    border-color: var(--border-glass) !important;
+}
+
+.station-item.active {
+    background: rgba(34, 211, 238, 0.14) !important;
+    border-color: var(--border-strong) !important;
+}
+
+/* ============================================================
+   10. LIGHT MODE SPECIFIC TEXT & SURFACE OVERRIDES
+   (Catches legacy inline white text & dark transparent panels)
+   ============================================================ */
+html[data-theme="light"] body,
+html[data-theme="light"] h1,
+html[data-theme="light"] h2,
+html[data-theme="light"] h3,
+html[data-theme="light"] h4,
+html[data-theme="light"] .card h1,
+html[data-theme="light"] .card h2,
+html[data-theme="light"] .card h3,
+html[data-theme="light"] .club-card h3,
+html[data-theme="light"] .modal-header h2,
+html[data-theme="light"] .species-card h3,
+html[data-theme="light"] .directory-hero h1,
+html[data-theme="light"] .leaderboard-hero h1,
+html[data-theme="light"] .species-hero h1,
+html[data-theme="light"] .admin-header h1,
+html[data-theme="light"] .legal-header h1,
+html[data-theme="light"] .station-name {
+    color: var(--text-primary) !important;
+}
+
+html[data-theme="light"] .card p,
+html[data-theme="light"] .modal-content p,
+html[data-theme="light"] .club-card p,
+html[data-theme="light"] .legal-header p,
+html[data-theme="light"] .legal-note,
+html[data-theme="light"] .legal-support p {
+    color: var(--text-secondary) !important;
+}
+
+html[data-theme="light"] .nav-live,
+html[data-theme="light"] #current-time {
+    color: var(--text-secondary) !important;
+}
+
+html[data-theme="light"] #user-display {
+    background: rgba(15, 35, 60, 0.06) !important;
+    border-color: var(--border-glass) !important;
+}
+
+html[data-theme="light"] .user-avatar {
+    color: #ffffff !important;
+}
+
+html[data-theme="light"] .modal-close-btn,
+html[data-theme="light"] .modal-close-btn-inline {
+    color: var(--text-secondary) !important;
+}
+
+html[data-theme="light"] .admin-table th {
+    background: #eef4fa !important;
+    color: var(--text-primary) !important;
+}
+
+html[data-theme="light"] .admin-table td {
+    color: var(--text-main) !important;
+    border-color: var(--border-glass) !important;
+}
+
+html[data-theme="light"] .badge {
+    background: rgba(2, 132, 199, 0.12) !important;
+    color: var(--accent-primary) !important;
+}
+
+html[data-theme="light"] .pb-pill {
+    background: rgba(217, 119, 6, 0.12) !important;
+    border-color: rgba(217, 119, 6, 0.35) !important;
+    color: #92400e !important;
+}
+
+html[data-theme="light"] #profile-stats-card,
+html[data-theme="light"] #profile-security-section {
+    background: #f5f9fe !important;
+    border-color: var(--border-glass) !important;
+}
+
+html[data-theme="light"] #profile-stats-card > div > div {
+    background: #ffffff !important;
+    border: 1px solid var(--border-glass);
+}
+
+html[data-theme="light"] #profile-verify-banner {
+    background: #fffbeb !important;
+    border-color: #f59e0b !important;
+}
+
+html[data-theme="light"] #profile-verify-banner > div {
+    color: #92400e !important;
+}
+
+html[data-theme="light"] .marketplace-subbar,
+html[data-theme="light"] .search-input-wrapper,
+html[data-theme="light"] .filter-panel {
+    background: #ffffff !important;
+    border-color: var(--border-glass) !important;
+    color: var(--text-main) !important;
+}
+
+html[data-theme="light"] .mobile-menu .menu-section-header {
+    color: var(--text-muted) !important;
+}
+
+html[data-theme="light"] #loading-screen {
+    background: var(--bg-canvas-glow) !important;
+}
+
+html[data-theme="light"] .welcome-text {
+    color: var(--text-primary) !important;
+}
+
+/* ============================================================
+   11. MOBILE DRAWER APPEARANCE SETTINGS ROW
+   ============================================================ */
+.mobile-appearance-row {
+    display: flex;
+    gap: 8px;
+    padding: 6px 12px 10px;
+}
+
+.mobile-appearance-btn {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border-glass);
+    background: var(--bg-surface-subtle);
+    color: var(--text-main);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.mobile-appearance-btn.active {
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+    background: rgba(34, 211, 238, 0.14);
+}
