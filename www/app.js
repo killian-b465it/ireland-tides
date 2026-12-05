@@ -9591,180 +9591,201 @@ function renderBestFishingWindows(station) {
   const display = document.getElementById('best-windows-display');
   if (!card || !display || !station) return;
 
-  card.style.display = 'block';
+  try {
+    card.style.display = 'block';
 
-  const now = new Date();
-  const daily = state.currentWeatherDaily;
-  const candidates = [];
+    const moonIcons = {
+      'new': '🌑',
+      'waxing-crescent': '🌒',
+      'first-quarter': '🌓',
+      'waxing-gibbous': '🌔',
+      'full': '🌕',
+      'waning-gibbous': '🌖',
+      'last-quarter': '🌗',
+      'waning-crescent': '🌘'
+    };
 
-  for (let dayOffset = 0; dayOffset < 5; dayOffset++) {
-    const baseDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, 12, 0, 0, 0);
+    const now = new Date();
+    const daily = state.currentWeatherDaily;
+    const candidates = [];
 
-    // Determine dawn/dusk hours from daily sunrise/sunset or SunCalc
-    let dawnHour = 7.0;
-    let duskHour = 17.5;
-    if (daily && daily.sunrise && daily.sunrise[dayOffset] && daily.sunset && daily.sunset[dayOffset]) {
-      const sr = new Date(daily.sunrise[dayOffset]);
-      const ss = new Date(daily.sunset[dayOffset]);
-      if (!isNaN(sr.getTime())) dawnHour = Math.max(4.5, Math.min(9.5, sr.getHours() + sr.getMinutes() / 60 + 0.5));
-      if (!isNaN(ss.getTime())) duskHour = Math.max(15.0, Math.min(22.0, ss.getHours() + ss.getMinutes() / 60 - 0.5));
-    } else if (typeof SunCalc !== 'undefined' && SunCalc.getTimes) {
-      try {
-        const times = SunCalc.getTimes(baseDate, station.lat, station.lon);
-        if (times.sunrise && !isNaN(times.sunrise.getTime())) {
-          dawnHour = times.sunrise.getHours() + times.sunrise.getMinutes() / 60 + 0.5;
+    for (let dayOffset = 0; dayOffset < 5; dayOffset++) {
+      const baseDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, 12, 0, 0, 0);
+
+      // Determine dawn/dusk hours from daily sunrise/sunset or SunCalc
+      let dawnHour = 7.0;
+      let duskHour = 17.5;
+      if (daily && daily.sunrise && daily.sunrise[dayOffset] && daily.sunset && daily.sunset[dayOffset]) {
+        const sr = new Date(daily.sunrise[dayOffset]);
+        const ss = new Date(daily.sunset[dayOffset]);
+        if (!isNaN(sr.getTime())) dawnHour = Math.max(4.5, Math.min(9.5, sr.getHours() + sr.getMinutes() / 60 + 0.5));
+        if (!isNaN(ss.getTime())) duskHour = Math.max(15.0, Math.min(22.0, ss.getHours() + ss.getMinutes() / 60 - 0.5));
+      } else if (typeof SunCalc !== 'undefined' && SunCalc.getTimes) {
+        try {
+          const times = SunCalc.getTimes(baseDate, station.lat, station.lon);
+          if (times.sunrise && !isNaN(times.sunrise.getTime())) {
+            dawnHour = times.sunrise.getHours() + times.sunrise.getMinutes() / 60 + 0.5;
+          }
+          if (times.sunset && !isNaN(times.sunset.getTime())) {
+            duskHour = times.sunset.getHours() + times.sunset.getMinutes() / 60 - 0.5;
+          }
+        } catch (e) {}
+      }
+
+      const slots = [
+        { key: 'dawn', label: 'Dawn', icon: '🌅', hour: dawnHour, twilightBonus: 9 },
+        { key: 'midday', label: 'Midday', icon: '☀️', hour: 12.5, twilightBonus: 2 },
+        { key: 'dusk', label: 'Dusk', icon: '🌇', hour: duskHour, twilightBonus: 10 }
+      ];
+
+      const hasDailyWeather = daily && daily.weather_code && daily.weather_code[dayOffset] !== undefined;
+      const weatherCode = hasDailyWeather ? daily.weather_code[dayOffset] : null;
+      const weatherInfo = weatherCode !== null ? mapWeatherCode(weatherCode) : null;
+      const maxTemp = hasDailyWeather && daily.temperature_2m_max && daily.temperature_2m_max[dayOffset] !== undefined
+        ? Math.round(daily.temperature_2m_max[dayOffset])
+        : null;
+
+      slots.forEach(slot => {
+        const slotDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), Math.floor(slot.hour), Math.round((slot.hour % 1) * 60), 0, 0);
+
+        // Skip windows that have already passed by more than 60 mins
+        if (slotDate.getTime() < now.getTime() - 60 * 60 * 1000) return;
+
+        // 1. Tide movement & state (0–42 pts)
+        const tideNow = calculateTideLevel(slotDate, station);
+        const tideBefore = calculateTideLevel(new Date(slotDate.getTime() - 30 * 60 * 1000), station);
+        const tideAfter = calculateTideLevel(new Date(slotDate.getTime() + 30 * 60 * 1000), station);
+        const flowRate = Math.abs(tideAfter.level - tideBefore.level); // metres per hour approx
+        const isRising = tideAfter.level > tideBefore.level + 0.03;
+        const isFalling = tideBefore.level > tideAfter.level + 0.03;
+
+        let tideScore = 18;
+        let tideTag = `→ Slack ${tideNow.level.toFixed(1)}m`;
+        if (isRising) {
+          tideScore = 30 + Math.min(12, flowRate * 16);
+          tideTag = `↑ Rising ${tideNow.level.toFixed(1)}m`;
+        } else if (isFalling) {
+          tideScore = 26 + Math.min(10, flowRate * 14);
+          tideTag = `↓ Falling ${tideNow.level.toFixed(1)}m`;
         }
-        if (times.sunset && !isNaN(times.sunset.getTime())) {
-          duskHour = times.sunset.getHours() + times.sunset.getMinutes() / 60 - 0.5;
+
+        // 2. Solunar & twilight bonus (0–30 pts)
+        const moon = calculateMoonState(slotDate) || { age: 7, phaseName: 'Lunar', phaseKey: 'first-quarter' };
+        const distToSpring = Math.min(moon.age, 29.53059 - moon.age, Math.abs(moon.age - 14.76));
+        const lunarPts = 10 + 10 * (1 - Math.min(1, distToSpring / 7.38));
+        const solunarPts = Math.min(30, lunarPts + slot.twilightBonus);
+        const moonIcon = moonIcons[moon.phaseKey] || '🌙';
+        const moonShort = String(moon.phaseName || 'Moon').split(' ')[0];
+
+        // 3. Weather, wind & swell (0–28 pts)
+        let weatherPts = 18;
+        if (weatherCode !== null) {
+          if (weatherCode <= 3) weatherPts = 26;           // Clear / partly cloudy / overcast (great!)
+          else if (weatherCode <= 48) weatherPts = 20;     // Fog / mist
+          else if (weatherCode <= 55) weatherPts = 19;     // Light drizzle
+          else if (weatherCode <= 63 || weatherCode === 80) weatherPts = 13; // Rain / showers
+          else if (weatherCode >= 95) weatherPts = 4;      // Thunderstorm
+          else weatherPts = 10;                            // Heavy rain / snow
         }
-      } catch (e) {}
-    }
 
-    const slots = [
-      { key: 'dawn', label: 'Dawn', icon: '🌅', hour: dawnHour, twilightBonus: 9 },
-      { key: 'midday', label: 'Midday', icon: '☀️', hour: 12.5, twilightBonus: 2 },
-      { key: 'dusk', label: 'Dusk', icon: '🌇', hour: duskHour, twilightBonus: 10 }
-    ];
-
-    const hasDailyWeather = daily && daily.weather_code && daily.weather_code[dayOffset] !== undefined;
-    const weatherCode = hasDailyWeather ? daily.weather_code[dayOffset] : null;
-    const weatherInfo = weatherCode !== null ? mapWeatherCode(weatherCode) : null;
-    const maxTemp = hasDailyWeather && daily.temperature_2m_max ? Math.round(daily.temperature_2m_max[dayOffset]) : null;
-
-    slots.forEach(slot => {
-      const slotDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), Math.floor(slot.hour), Math.round((slot.hour % 1) * 60), 0, 0);
-
-      // Skip windows that have already passed by more than 60 mins
-      if (slotDate.getTime() < now.getTime() - 60 * 60 * 1000) return;
-
-      // 1. Tide movement & state (0–42 pts)
-      const tideNow = calculateTideLevel(slotDate, station);
-      const tideBefore = calculateTideLevel(new Date(slotDate.getTime() - 30 * 60 * 1000), station);
-      const tideAfter = calculateTideLevel(new Date(slotDate.getTime() + 30 * 60 * 1000), station);
-      const flowRate = Math.abs(tideAfter.level - tideBefore.level); // metres per hour approx
-      const isRising = tideAfter.level > tideBefore.level + 0.03;
-      const isFalling = tideBefore.level > tideAfter.level + 0.03;
-
-      let tideScore = 18;
-      let tideTag = `→ Slack ${tideNow.level.toFixed(1)}m`;
-      if (isRising) {
-        tideScore = 30 + Math.min(12, flowRate * 16);
-        tideTag = `↑ Rising ${tideNow.level.toFixed(1)}m`;
-      } else if (isFalling) {
-        tideScore = 26 + Math.min(10, flowRate * 14);
-        tideTag = `↓ Falling ${tideNow.level.toFixed(1)}m`;
-      }
-
-      // 2. Solunar & twilight bonus (0–30 pts)
-      const moon = calculateMoonState(slotDate);
-      const distToSpring = Math.min(moon.age, 29.53059 - moon.age, Math.abs(moon.age - 14.76));
-      const lunarPts = 10 + 10 * (1 - Math.min(1, distToSpring / 7.38));
-      const solunarPts = Math.min(30, lunarPts + slot.twilightBonus);
-
-      // 3. Weather, wind & swell (0–28 pts)
-      let weatherPts = 18;
-      if (weatherCode !== null) {
-        if (weatherCode <= 3) weatherPts = 26;           // Clear / partly cloudy / overcast (great!)
-        else if (weatherCode <= 48) weatherPts = 20;     // Fog / mist
-        else if (weatherCode <= 55) weatherPts = 19;     // Light drizzle
-        else if (weatherCode <= 63 || weatherCode === 80) weatherPts = 13; // Rain / showers
-        else if (weatherCode >= 95) weatherPts = 4;      // Thunderstorm
-        else weatherPts = 10;                            // Heavy rain / snow
-      }
-
-      // Today's live wind adjustment
-      if (dayOffset === 0 && state.currentWeatherData && typeof state.currentWeatherData.wind_speed_10m === 'number') {
-        const w = state.currentWeatherData.wind_speed_10m;
-        if (w < 15) weatherPts = Math.min(28, weatherPts + 3);
-        else if (w > 32) weatherPts = Math.max(3, weatherPts - 10);
-        else if (w > 22) weatherPts = Math.max(6, weatherPts - 4);
-      }
-
-      // Hourly swell match (when within marine 48h horizon)
-      let swellTag = '';
-      if (state.currentSwellData && Array.isArray(state.currentSwellData.time)) {
-        const isoHour = slotDate.toISOString().slice(0, 13);
-        const sIdx = state.currentSwellData.time.findIndex(t => t.startsWith(isoHour));
-        if (sIdx !== -1 && state.currentSwellData.wave_height[sIdx] != null) {
-          const wh = state.currentSwellData.wave_height[sIdx];
-          swellTag = `🌊 ${wh.toFixed(1)}m`;
-          if (wh < 1.0) weatherPts = Math.min(28, weatherPts + 2);
-          else if (wh > 2.2) weatherPts = Math.max(2, weatherPts - 10);
-          else if (wh > 1.5) weatherPts = Math.max(6, weatherPts - 4);
+        // Today's live wind adjustment
+        if (dayOffset === 0 && state.currentWeatherData && typeof state.currentWeatherData.wind_speed_10m === 'number') {
+          const w = state.currentWeatherData.wind_speed_10m;
+          if (w < 15) weatherPts = Math.min(28, weatherPts + 3);
+          else if (w > 32) weatherPts = Math.max(3, weatherPts - 10);
+          else if (w > 22) weatherPts = Math.max(6, weatherPts - 4);
         }
-      }
 
-      const totalScore = Math.max(28, Math.min(98, Math.round(tideScore + solunarPts + weatherPts)));
-      const dayLabel = dayOffset === 0
-        ? 'Today'
-        : dayOffset === 1
-          ? 'Tomorrow'
-          : slotDate.toLocaleDateString('en-IE', { weekday: 'short', day: 'numeric', month: 'short' });
-      const timeLabel = slotDate.toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit', hour12: false });
+        // Hourly swell match (when within marine 48h horizon)
+        let swellTag = '';
+        if (state.currentSwellData && Array.isArray(state.currentSwellData.time)) {
+          const isoHour = slotDate.toISOString().slice(0, 13);
+          const sIdx = state.currentSwellData.time.findIndex(t => t.startsWith(isoHour));
+          if (sIdx !== -1 && state.currentSwellData.wave_height[sIdx] != null) {
+            const wh = state.currentSwellData.wave_height[sIdx];
+            swellTag = `🌊 ${wh.toFixed(1)}m`;
+            if (wh < 1.0) weatherPts = Math.min(28, weatherPts + 2);
+            else if (wh > 2.2) weatherPts = Math.max(2, weatherPts - 10);
+            else if (wh > 1.5) weatherPts = Math.max(6, weatherPts - 4);
+          }
+        }
 
-      candidates.push({
-        dayOffset,
-        dayLabel,
-        timeLabel,
-        slotLabel: slot.label,
-        slotIcon: slot.icon,
-        score: totalScore,
-        tideTag,
-        swellTag,
-        weatherTag: weatherInfo ? `${weatherInfo.icon} ${maxTemp !== null ? maxTemp + '°C' : weatherInfo.description}` : '🌤️ Forecast loading',
-        moonTag: `${moon.icon} ${moon.name.split(' ')[0]}`
+        const totalScore = Math.max(28, Math.min(98, Math.round(tideScore + solunarPts + weatherPts)));
+        const dayLabel = dayOffset === 0
+          ? 'Today'
+          : dayOffset === 1
+            ? 'Tomorrow'
+            : slotDate.toLocaleDateString('en-IE', { weekday: 'short', day: 'numeric', month: 'short' });
+        const timeLabel = slotDate.toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+        candidates.push({
+          dayOffset,
+          dayLabel,
+          timeLabel,
+          slotLabel: slot.label,
+          slotIcon: slot.icon,
+          score: totalScore,
+          tideTag,
+          swellTag,
+          weatherTag: weatherInfo
+            ? `${weatherInfo.icon} ${maxTemp !== null ? maxTemp + '°C' : weatherInfo.description}`
+            : (daily ? '🌊 Tide & Solunar' : '🌤️ Checking weather'),
+          moonTag: `${moonIcon} ${moonShort}`
+        });
       });
-    });
-  }
-
-  candidates.sort((a, b) => b.score - a.score);
-
-  // Pick top 3 while encouraging multi-day spread (max 1 window per day where possible)
-  const top3 = [];
-  const usedDays = new Set();
-  for (const c of candidates) {
-    if (top3.length >= 3) break;
-    if (!usedDays.has(c.dayOffset)) {
-      top3.push(c);
-      usedDays.add(c.dayOffset);
     }
-  }
-  for (const c of candidates) {
-    if (top3.length >= 3) break;
-    if (!top3.includes(c)) top3.push(c);
-  }
 
-  if (top3.length === 0) {
-    display.innerHTML = '<div class="empty-state"><p>Select a coastal station to plan upcoming windows.</p></div>';
-    return;
-  }
+    candidates.sort((a, b) => b.score - a.score);
 
-  display.innerHTML = `
-    <div class="best-windows-list">
-      ${top3.map((w, idx) => {
-        const tierClass = w.score >= 78 ? 'tier-prime' : w.score >= 62 ? 'tier-good' : 'tier-fair';
-        const tierLabel = w.score >= 78 ? 'Prime' : w.score >= 62 ? 'Good' : 'Fair';
-        const rankLabel = idx === 0 ? '#1 Best' : `#${idx + 1}`;
-        return `
-          <button type="button" class="best-window-item ${tierClass}" onclick="jumpToForecastDay(${w.dayOffset})" title="Tap to inspect tides & weather for ${w.dayLabel}">
-            <div class="bw-top-row">
-              <div class="bw-title-group">
-                <span class="bw-rank">${rankLabel}</span>
-                <span class="bw-when">${w.slotIcon} ${w.dayLabel} · ${w.slotLabel} (${w.timeLabel})</span>
+    // Pick top 3 while encouraging multi-day spread (max 1 window per day where possible)
+    const top3 = [];
+    const usedDays = new Set();
+    for (const c of candidates) {
+      if (top3.length >= 3) break;
+      if (!usedDays.has(c.dayOffset)) {
+        top3.push(c);
+        usedDays.add(c.dayOffset);
+      }
+    }
+    for (const c of candidates) {
+      if (top3.length >= 3) break;
+      if (!top3.includes(c)) top3.push(c);
+    }
+
+    if (top3.length === 0) {
+      display.innerHTML = '<div class="empty-state"><p>Select a coastal station to plan upcoming windows.</p></div>';
+      return;
+    }
+
+    display.innerHTML = `
+      <div class="best-windows-list">
+        ${top3.map((w, idx) => {
+          const tierClass = w.score >= 78 ? 'tier-prime' : w.score >= 62 ? 'tier-good' : 'tier-fair';
+          const tierLabel = w.score >= 78 ? 'Prime' : w.score >= 62 ? 'Good' : 'Fair';
+          const rankLabel = idx === 0 ? '#1 Best' : `#${idx + 1}`;
+          return `
+            <button type="button" class="best-window-item ${tierClass}" onclick="jumpToForecastDay(${w.dayOffset})" title="Tap to inspect tides & weather for ${w.dayLabel}">
+              <div class="bw-top-row">
+                <div class="bw-title-group">
+                  <span class="bw-rank">${rankLabel}</span>
+                  <span class="bw-when">${w.slotIcon} ${w.dayLabel} · ${w.slotLabel} (${w.timeLabel})</span>
+                </div>
+                <span class="bw-score-pill ${tierClass}">${w.score}% · ${tierLabel}</span>
               </div>
-              <span class="bw-score-pill ${tierClass}">${w.score}% · ${tierLabel}</span>
-            </div>
-            <div class="bw-tags">
-              <span class="bw-tag">${w.tideTag}</span>
-              <span class="bw-tag">${w.weatherTag}</span>
-              ${w.swellTag ? `<span class="bw-tag">${w.swellTag}</span>` : ''}
-              <span class="bw-tag">${w.moonTag}</span>
-            </div>
-          </button>`;
-      }).join('')}
-    </div>
-    <div class="best-windows-footnote">Tap any window to jump straight to that day's tides &amp; solunar times.</div>
-  `;
+              <div class="bw-tags">
+                <span class="bw-tag">${w.tideTag}</span>
+                <span class="bw-tag">${w.weatherTag}</span>
+                ${w.swellTag ? `<span class="bw-tag">${w.swellTag}</span>` : ''}
+                <span class="bw-tag">${w.moonTag}</span>
+              </div>
+            </button>`;
+        }).join('')}
+      </div>
+      <div class="best-windows-footnote">Tap any window to jump straight to that day's tides &amp; solunar times.</div>
+    `;
+  } catch (err) {
+    console.warn('renderBestFishingWindows error:', err);
+  }
 }
 
 // ============================================
