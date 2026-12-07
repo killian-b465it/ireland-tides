@@ -2073,6 +2073,14 @@
                 <span class="label">Audience</span>
                 <span class="val" id="email-total-members">0 Members</span>
               </div>
+              <div class="stat-box" id="email-audience-box">
+                <span class="label">Send To</span>
+                <select id="email-audience-select" class="auth-input" onchange="updateEmailAudienceSummary()" style="margin:4px 0 0; padding:6px 10px; font-size:0.85rem; width:100%;">
+                  <option value="all">All Active Members</option>
+                  <option value="verified">Verified Members Only</option>
+                  <option value="unverified">Unverified Members Only</option>
+                </select>
+              </div>
               <div class="stat-box">
                 <span class="label">Last Sent</span>
                 <span class="val" id="email-last-sent">N/A</span>
@@ -2105,13 +2113,17 @@
 
               <div class="email-editor-panel">
                 <input type="text" id="email-subject" class="email-subject-input" placeholder="Email Subject">
-                <textarea id="email-body" class="email-body-editor" placeholder="Write your message here..."></textarea>
+                <textarea id="email-body" class="email-body-editor" placeholder="Write your message here...&#10;&#10;Press Enter twice for paragraph gaps — all spacing and blank lines are preserved exactly as written."></textarea>
+                <div style="font-size:0.78rem; color:var(--text-muted); margin-top:6px;">
+                  ✨ Sent directly from <strong>irishfishinghub@gmail.com</strong> — no Gmail popup needed. All paragraph gaps, blank lines, and line spacing are preserved exactly as written.
+                </div>
 
                 <div class="email-footer-actions">
                   <span id="email-status-text" style="font-size: 0.85rem; color: var(--text-muted);"></span>
-                  <button class="btn btn-outline" onclick="testEmailPreview()">Preview</button>
-                  <button class="btn btn-outline" onclick="copyAllEmails()">📋 Copy All Emails</button>
-                  <button class="btn btn-primary" onclick="broadcastEmailToAll()">🚀 Send to All members</button>
+                  <button type="button" class="btn btn-outline" onclick="testEmailPreview()">👁️ Preview</button>
+                  <button type="button" class="btn btn-outline" id="btn-send-test-email" onclick="sendTestEmailToAdmin()">🧪 Send Test to Me</button>
+                  <button type="button" class="btn btn-outline" onclick="copyAllEmails()">📋 Copy Emails</button>
+                  <button type="button" class="btn btn-primary" id="btn-send-direct-email" onclick="broadcastEmailToAll()">🚀 Send Directly</button>
                 </div>
               </div>
             </div>
@@ -2130,6 +2142,7 @@
               </div>
             </div>
             <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <button class="btn btn-sm btn-outline" id="admin-sync-verified-btn" onclick="adminSyncVerifiedUsers(false)" style="border-color:#34d399; color:#34d399;" title="Reconcile Firebase Auth email verification status with the database">🔄 Sync Verified</button>
               <button class="btn btn-sm btn-outline" id="admin-verify-remind-all-btn" onclick="adminSendVerificationReminderAll()" style="border-color:#ffab00; color:#ffab00;">📧 Remind Unverified</button>
               <button class="btn btn-sm btn-primary" id="admin-global-broadcast-btn" onclick="openEmailCenter()">📨 Global Broadcast</button>
               <span class="badge" id="total-users-badge">0 users</span>
@@ -3279,9 +3292,9 @@
   <script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.min.js"></script>
   <script src="https://js.stripe.com/v3/"></script>
   <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.2/dist/browser-image-compression.js"></script>
-  <script src="app.js?v=4.4.1"></script>
-  <script src="marketplace.js?v=4.4.0"></script>
-  <script src="news.js?v=4.4.0"></script>
+  <script src="app.js?v=4.4.2"></script>
+  <script src="marketplace.js?v=4.4.2"></script>
+  <script src="news.js?v=4.4.2"></script>
   <script src="sponsors.js?v=4.4.0"></script>
   <script src="team.js?v=4.4.0"></script>
   <script>

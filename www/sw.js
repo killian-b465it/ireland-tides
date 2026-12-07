@@ -1,4 +1,4 @@
-const CACHE_NAME = 'irish-fishing-hub-v4.4.1';
+const CACHE_NAME = 'irish-fishing-hub-v4.4.2';
 
 const STATIC_ASSETS = [
   '/',
@@ -48,8 +48,9 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const requestUrl = new URL(event.request.url);
 
-  // Exclude Firebase Database, Stripe, and Analytics from caching
+  // Exclude live /api/* endpoints, Firebase Database, Stripe, and Analytics from caching
   if (
+    requestUrl.pathname.startsWith('/api/') ||
     requestUrl.hostname.includes('firebaseio.com') ||
     requestUrl.hostname.includes('stripe.com') ||
     requestUrl.hostname.includes('googlesyndication.com') ||

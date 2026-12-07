@@ -611,14 +611,15 @@ function getTimeAgo(timestamp) {
 // Firebase Community Sync Functions
 // ============================================
 function syncCatchToFirebase(catchData) {
-  if (!firebaseDB || !catchData || !catchData.id) return;
-
-  try {
-    const catchRef = firebaseDB.ref('catches/' + catchData.id);
-    catchRef.set(catchData);
-  } catch (e) {
-    console.warn('Firebase catch sync failed:', e.message);
+  if (!firebaseDB || !catchData || !catchData.id) {
+    return Promise.reject(new Error('Database connection unavailable.'));
   }
+
+  const catchRef = firebaseDB.ref('catches/' + catchData.id);
+  return catchRef.set(catchData).catch((err) => {
+    console.error('Firebase catch sync failed:', err);
+    throw err;
+  });
 }
 
 function loadCatchesFromFirebase() {
@@ -653,12 +654,13 @@ function loadCatchesFromFirebase() {
 }
 
 function syncMessageToFirebase(msg) {
-  if (!firebaseDB || !msg || !msg.id) return;
-  try {
-    firebaseDB.ref('support_messages/' + msg.id).set(msg);
-  } catch (e) {
-    console.warn('Firebase message sync failed:', e.message);
+  if (!firebaseDB || !msg || !msg.id) {
+    return Promise.reject(new Error('Database connection unavailable.'));
   }
+  return firebaseDB.ref('support_messages/' + msg.id).set(msg).catch((err) => {
+    console.error('Firebase message sync failed:', err);
+    throw err;
+  });
 }
 
 let supportMessagesListenerRef = null;
@@ -713,14 +715,13 @@ function loadMessagesFromFirebase() {
 }
 
 function updateCatchInFirebase(catchId, updates) {
-  if (!firebaseDB) return;
+  if (!firebaseDB) return Promise.reject(new Error('Database connection unavailable.'));
 
-  try {
-    const catchRef = firebaseDB.ref('catches/' + catchId);
-    catchRef.update(updates);
-  } catch (e) {
-    console.warn('Firebase catch update failed:', e.message);
-  }
+  const catchRef = firebaseDB.ref('catches/' + catchId);
+  return catchRef.update(updates).catch((err) => {
+    console.error('Firebase catch update failed:', err);
+    throw err;
+  });
 }
 
 
@@ -847,7 +848,7 @@ window.ensureAdminModuleLoaded = () => {
   if (_adminModulePromise) return _adminModulePromise;
   _adminModulePromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'admin.js?v=4.4.0';
+    script.src = 'admin.js?v=4.4.2';
     script.onload = () => resolve();
     script.onerror = (err) => {
       _adminModulePromise = null;
@@ -1123,29 +1124,28 @@ function persistUserData(syncToCloud = true) {
 // Firebase User Sync Functions
 // ============================================
 function syncUserToFirebase(user) {
-  if (!firebaseDB || !user || !user.id) return;
+  if (!firebaseDB || !user || !user.id) return Promise.resolve();
 
-  try {
-    const userRef = firebaseDB.ref('users/' + user.id);
-    const cleanPayload = {};
-    Object.keys(user).forEach((key) => {
-      if (user[key] !== undefined) {
-        cleanPayload[key] = user[key];
-      }
-    });
-    if (firebaseAuth && firebaseAuth.currentUser) {
-      cleanPayload.authUid = firebaseAuth.currentUser.uid;
+  const userRef = firebaseDB.ref('users/' + user.id);
+  const cleanPayload = {};
+  Object.keys(user).forEach((key) => {
+    if (user[key] !== undefined) {
+      cleanPayload[key] = user[key];
     }
-    cleanPayload.lastActive = Date.now();
-    // Use update() so server/admin-updated fields (e.g. role, badges, active) are preserved
-    userRef.update(cleanPayload).then(() => {
-      if (firebaseAuth && firebaseAuth.currentUser) {
-        firebaseDB.ref('usersByAuthUid/' + firebaseAuth.currentUser.uid).set(user.id).catch(() => {});
-      }
-    }).catch(err => console.error('Firebase sync failed:', err));
-  } catch (e) {
-    console.warn('Firebase sync failed:', e.message);
+  });
+  if (firebaseAuth && firebaseAuth.currentUser) {
+    cleanPayload.authUid = firebaseAuth.currentUser.uid;
   }
+  cleanPayload.lastActive = Date.now();
+  // Use update() so server/admin-updated fields (e.g. role, badges, active) are preserved
+  return userRef.update(cleanPayload).then(() => {
+    if (firebaseAuth && firebaseAuth.currentUser) {
+      firebaseDB.ref('usersByAuthUid/' + firebaseAuth.currentUser.uid).set(user.id).catch(() => {});
+    }
+  }).catch((err) => {
+    console.error('Firebase sync failed:', err);
+    throw err;
+  });
 }
 
 function loadUsersFromFirebase(callback) {
@@ -1195,8 +1195,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   try { syncAppearanceToggleUI(); } catch (e) {}
 
-  // Verify if current session is still active (not deactivated by admin)
-  try { verifySessionStatus(); } catch (e) { console.error('verifySessionStatus failed:', e); }
+  // Wait for Firebase Auth restoration before attaching auth-gated RTDB listeners so they don't fail with PERMISSION_DENIED on startup
+  if (!firebaseAuth || firebaseAuth.currentUser) {
+    try { startAuthenticatedUserSync(); } catch (e) { console.error('startAuthenticatedUserSync failed:', e); }
+  }
 
   try {
     updateClock();
@@ -1222,37 +1224,12 @@ document.addEventListener('DOMContentLoaded', () => {
     saveLocalUserSession();
   }
 
-  // Fetch latest user data from Firebase FIRST before syncing back so remote role/status changes aren't overwritten
-  if (state.user && firebaseDB) {
-    firebaseDB.ref('users/' + state.user.id).once('value', (snapshot) => {
-      const fbUser = snapshot.val();
-      if (fbUser) {
-        state.user = normalizeUserRoleFields({ ...state.user, ...fbUser, id: state.user.id });
-        saveLocalUserSession();
-        updateAuthUI();
-        try {
-          syncFavouritesAfterUserLoad();
-        } catch (e) {}
-      }
-      syncUserToFirebase(state.user);
-    });
-  } else if (state.user) {
-    syncUserToFirebase(state.user);
-  }
-
-  // Ensure all users are loaded so community profiles work for everyone
-  loadUsersFromFirebase((users) => {
-    state.allUsers = users;
-    saveAllUsersCache(users);
-  });
-
   // Verify Pro subscription status on app load (runs once daily)
   verifySubscriptionStatus();
 
   // Check for Stripe redirect results
   checkPaymentStatus();
 
-  loadMessagesFromFirebase();
   trackSiteHit();
 
   updateAuthUI();
@@ -3323,34 +3300,6 @@ window.openPostModal = (latlng) => {
 
   state.currentModalLatLng = latlng; // null if general post
 
-  const modalTitle = document.querySelector('#catch-modal h3');
-  const detailsLabel = document.querySelector('#catch-details').previousElementSibling; // Label for details
-  const speciesLabel = document.querySelector('#catch-species').previousElementSibling; // Label for species
-
-  if (latlng) {
-    // Catch Report (Map Click)
-    modalTitle.innerText = "🎣 Share Your Catch";
-    if (speciesLabel) speciesLabel.innerText = "What did you catch?";
-    if (detailsLabel) detailsLabel.innerText = "Details";
-    document.getElementById('catch-species').placeholder = "e.g., Sea Bass, Mackerel";
-    document.getElementById('catch-details').placeholder = "How was the fight? What bait did you use?";
-  } else {
-    // General Update (Button Click)
-    modalTitle.innerText = "📝 Share Update";
-    if (speciesLabel) speciesLabel.innerText = "Title / Topic";
-    if (detailsLabel) detailsLabel.innerText = "Message";
-    document.getElementById('catch-species').placeholder = "e.g., Heading out to Howth";
-    document.getElementById('catch-details').placeholder = "Share a tip, question, or update...";
-  }
-
-  document.getElementById('catch-modal').classList.add('active');
-};
-
-window.openPostModal = (latlng) => {
-  if (!state.user) return openPremiumModal();
-
-  state.currentModalLatLng = latlng; // null if general post
-
   const loadoutSelect = document.getElementById('catch-loadout');
   if (loadoutSelect) {
     loadoutSelect.innerHTML = '<option value="">No specific loadout</option>';
@@ -3455,6 +3404,7 @@ window.submitCatch = async () => {
     return openPremiumModal();
   }
 
+  if (!(await ensureFirebaseAuthForWrite('posting to the community'))) return;
   if (!requireVerifiedEmailForAction('posting a catch')) return;
 
   isSubmittingCatch = true;
@@ -3468,7 +3418,7 @@ window.submitCatch = async () => {
     return alert('Enter a title or species!');
   }
 
-  const processCatch = (photosDataArray) => {
+  const processCatch = async (photosDataArray) => {
     const isGeneralPost = !state.currentModalLatLng;
 
     const loadoutId = document.getElementById('catch-loadout') ? document.getElementById('catch-loadout').value : "";
@@ -3502,10 +3452,22 @@ window.submitCatch = async () => {
       comments: []
     };
 
-    syncCatchToFirebase(c);
-
-    closeModal();
-    setTimeout(() => { isSubmittingCatch = false; }, 2000);
+    try {
+      await syncCatchToFirebase(c);
+      document.getElementById('catch-species').value = '';
+      document.getElementById('catch-details').value = '';
+      closeModal();
+    } catch (err) {
+      const msg = String((err && (err.code || err.message)) || '');
+      if (msg.toLowerCase().includes('permission_denied') || msg.toLowerCase().includes('permission denied')) {
+        closeModal();
+        promptAuthSessionRefresh('posting to the community');
+      } else {
+        alert('Could not publish your post right now. Please check your connection and try again.\n\n' + (err.message || ''));
+      }
+    } finally {
+      isSubmittingCatch = false;
+    }
   };
 
   if (photoInput.files && photoInput.files.length > 0) {
@@ -3525,13 +3487,13 @@ window.submitCatch = async () => {
     }
     try {
       const photoDataArray = await Promise.all(promises);
-      processCatch(photoDataArray);
+      await processCatch(photoDataArray);
     } catch (err) {
       isSubmittingCatch = false;
       alert(err);
     }
   } else {
-    processCatch([]);
+    await processCatch([]);
   }
 };
 
@@ -3555,8 +3517,9 @@ function loadCommunityCatches() {
     communityMarkerGroup = L.layerGroup().addTo(state.communityMap);
   }
 
-  // Real-time listener for catches
+  // Real-time listener for catches (detach any previous listener first)
   const catchesRef = firebaseDB.ref('catches');
+  catchesRef.off('value');
   catchesRef.on('value', (snapshot) => {
     const catches = [];
 
@@ -3584,6 +3547,8 @@ function loadCommunityCatches() {
 
     state.catches.forEach(addCommunityMarker);
     renderCatchFeed();
+  }, (err) => {
+    console.warn('Firebase catches listener error:', err && err.message);
   });
 }
 
@@ -4994,8 +4959,9 @@ window.handleCommentKey = (e, id) => {
   if (e.key === 'Enter') postComment(id);
 };
 
-window.postComment = (id) => {
+window.postComment = async (id) => {
   if (!state.user) return openPremiumModal();
+  if (!(await ensureFirebaseAuthForWrite('posting a comment'))) return;
 
   const input = document.getElementById(`input-${id}`);
   const text = input.value.trim();
@@ -5003,28 +4969,41 @@ window.postComment = (id) => {
 
   const targetCatch = state.catches.find(c => c.id === id);
   if (targetCatch) {
-    if (!targetCatch.comments) targetCatch.comments = [];
-    targetCatch.comments.push({
-      author: state.user.name,
-      authorId: state.user.id,
-      text: text,
-      date: new Date().toLocaleDateString('en-GB')
-    });
+    const prevComments = Array.isArray(targetCatch.comments) ? [...targetCatch.comments] : [];
+    const nextComments = [
+      ...prevComments,
+      {
+        author: state.user.name,
+        authorId: state.user.id,
+        text: text,
+        timestamp: Date.now(),
+        date: new Date().toLocaleDateString('en-GB')
+      }
+    ];
 
-    // Sync to Firebase for cross-device visibility
-    updateCatchInFirebase(id, { comments: targetCatch.comments });
+    try {
+      await updateCatchInFirebase(id, { comments: nextComments });
+      targetCatch.comments = nextComments;
+      try {
+        localStorage.setItem('fishing_catches', JSON.stringify(state.catches));
+      } catch (e) { /* quota safe */ }
 
-    // Also save to localStorage as backup
-    localStorage.setItem('fishing_catches', JSON.stringify(state.catches));
+      input.value = '';
+      renderCatchFeed();
 
-    input.value = '';
-    renderCatchFeed();
-
-    // Re-open comments for this item so user sees their comment
-    setTimeout(() => {
-      const commentsSection = document.getElementById(`comments-${id}`);
-      if (commentsSection) commentsSection.classList.add('active');
-    }, 50);
+      // Re-open comments for this item so user sees their comment
+      setTimeout(() => {
+        const commentsSection = document.getElementById(`comments-${id}`);
+        if (commentsSection) commentsSection.classList.add('active');
+      }, 50);
+    } catch (err) {
+      const msg = String((err && (err.code || err.message)) || '');
+      if (msg.toLowerCase().includes('permission_denied') || msg.toLowerCase().includes('permission denied')) {
+        promptAuthSessionRefresh('posting a comment');
+      } else {
+        alert('Could not post your comment right now. Please try again.');
+      }
+    }
   }
 };
 
@@ -5294,6 +5273,68 @@ async function sendVerificationEmailSafe(fbUser) {
     throw err;
   }
 }
+
+function promptAuthSessionRefresh(actionLabel = 'saving changes') {
+  openAuthModal();
+  const emailInput = document.getElementById('auth-email');
+  if (emailInput && state.user && state.user.email) {
+    emailInput.value = state.user.email;
+  }
+  showAuthStatusBanner(
+    `🔒 Quick one-time security refresh needed before ${actionLabel}. Please sign in with your password once so your account and posts sync across the app and website.`,
+    'info'
+  );
+}
+
+async function ensureFirebaseAuthForWrite(actionLabel = 'doing this') {
+  if (!state.user) return false;
+  if (!firebaseAuth) return true;
+  if (firebaseAuth.currentUser) return true;
+
+  // Give Firebase Auth a brief moment to finish restoring a persisted session on cold start
+  if (!window._fbAuthInitialStateResolved) {
+    await new Promise((resolve) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) { settled = true; resolve(); }
+      }, 2000);
+      const unsub = firebaseAuth.onAuthStateChanged(() => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          if (typeof unsub === 'function') unsub();
+          resolve();
+        }
+      });
+    });
+    if (firebaseAuth.currentUser) return true;
+  }
+
+  // Try silent sign-in for legacy localStorage sessions that still have a saved password
+  if (state.user.email && state.user.password && typeof firebaseAuth.signInWithEmailAndPassword === 'function') {
+    try {
+      const cred = await firebaseAuth.signInWithEmailAndPassword(
+        String(state.user.email).trim().toLowerCase(),
+        state.user.password
+      );
+      if (cred && cred.user) {
+        state.user.authUid = cred.user.uid;
+        state.user.emailVerified = Boolean(cred.user.emailVerified || state.user.emailVerified);
+        if (cred.user.emailVerified) state.user.requiresEmailVerification = false;
+        delete state.user.password;
+        saveLocalUserSession();
+        syncUserToFirebase(state.user);
+        return true;
+      }
+    } catch (err) {
+      console.warn('[Auth] Silent legacy session upgrade failed:', err.code || err.message);
+    }
+  }
+
+  promptAuthSessionRefresh(actionLabel);
+  return false;
+}
+window.ensureFirebaseAuthForWrite = ensureFirebaseAuthForWrite;
 
 window.requireVerifiedEmailForAction = (actionLabel = 'doing this') => {
   if (!state.user) return false;
@@ -5696,7 +5737,7 @@ window.handleAuthSubmit = async () => {
   }
 
   updateAuthUI();
-  loadMessagesFromFirebase();
+  startAuthenticatedUserSync();
   closeAuthModal();
 
   // Notify new signup about verification email, then trigger walkthrough
@@ -5855,8 +5896,9 @@ window.handleAvatarSelect = async (input) => {
   }
 };
 
-window.saveProfile = () => {
+window.saveProfile = async () => {
   if (!state.user) return;
+  if (!(await ensureFirebaseAuthForWrite('saving your profile'))) return;
 
   const name = document.getElementById('profile-name').value;
   const bio = document.getElementById('profile-bio').value;
@@ -5884,12 +5926,21 @@ window.saveProfile = () => {
   }
 
   // Sync to Firebase and update system-wide user registry
-  syncUserToFirebase(state.user);
-  registerUserInSystem(state.user);
-
-  updateAuthUI();
-  closeProfileModal();
-  alert('Profile saved!');
+  try {
+    await syncUserToFirebase(state.user);
+    registerUserInSystem(state.user);
+    updateAuthUI();
+    closeProfileModal();
+    alert('Profile saved!');
+  } catch (err) {
+    const msg = String((err && (err.code || err.message)) || '');
+    if (msg.toLowerCase().includes('permission_denied') || msg.toLowerCase().includes('permission denied')) {
+      closeProfileModal();
+      promptAuthSessionRefresh('saving your profile');
+    } else {
+      alert('Could not save profile to the cloud right now. Please try again.');
+    }
+  }
 };
 
 window.renderProfileLoadouts = () => {
@@ -6656,42 +6707,129 @@ window.submitAccountChangeRequest = async () => {
 };
 
 // Keep Firebase Auth emailVerified synced automatically across sessions
-if (firebaseAuth && typeof firebaseAuth.onAuthStateChanged === 'function') {
-  firebaseAuth.onAuthStateChanged(async (fbUser) => {
-    if (!fbUser || !state.user) return;
-    try {
-      await fbUser.reload();
-      const verified = Boolean(fbUser.emailVerified);
-      let changed = false;
-      if (state.user.authUid !== fbUser.uid) {
-        state.user.authUid = fbUser.uid;
-        changed = true;
-      }
-      if (fbUser.email && state.user.email && fbUser.email.toLowerCase() !== state.user.email.toLowerCase()) {
-        state.user.email = fbUser.email.toLowerCase();
+window._fbAuthInitialStateResolved = false;
+let _lastVerificationReloadAt = 0;
+
+async function syncFirebaseAuthVerificationState(fbUser) {
+  if (!fbUser || !state.user) return;
+  try {
+    await fbUser.reload();
+    const verified = Boolean(fbUser.emailVerified);
+    let changed = false;
+    if (state.user.authUid !== fbUser.uid) {
+      state.user.authUid = fbUser.uid;
+      changed = true;
+    }
+    if (fbUser.email && state.user.email && fbUser.email.toLowerCase() !== state.user.email.toLowerCase()) {
+      state.user.email = fbUser.email.toLowerCase();
+      delete state.user.pendingEmail;
+      changed = true;
+    }
+    if (state.user.emailVerified !== verified) {
+      state.user.emailVerified = verified;
+      if (verified) {
+        state.user.requiresEmailVerification = false;
         delete state.user.pendingEmail;
-        changed = true;
       }
-      if (state.user.emailVerified !== verified) {
-        state.user.emailVerified = verified;
-        if (verified) {
-          state.user.requiresEmailVerification = false;
-          delete state.user.pendingEmail;
-        }
-        changed = true;
+      changed = true;
+    }
+    if (changed) {
+      saveLocalUserSession();
+      syncUserToFirebase(state.user);
+    }
+    const profileModal = document.getElementById('profile-modal');
+    if (profileModal && profileModal.classList.contains('active')) {
+      updateProfileSecurityUI();
+    }
+  } catch (e) {
+    console.warn('[Auth] Auth state verification sync skipped:', e.message);
+  }
+}
+
+function startAuthenticatedUserSync() {
+  if (!firebaseDB) return;
+
+  // 1. Load fresh directory of users (for badges, profiles, admin table)
+  loadUsersFromFirebase((users) => {
+    if (Array.isArray(users) && users.length > 0) {
+      state.allUsers = users;
+      saveAllUsersCache(users);
+      if (document.getElementById('page-community')?.style.display === 'block') {
+        try { renderCatchFeed(); } catch (e) {}
       }
-      if (changed) {
-        saveLocalUserSession();
-        syncUserToFirebase(state.user);
+      if (document.getElementById('page-admin')?.style.display === 'block' && typeof loadUsersTable === 'function') {
+        try { loadUsersTable(); } catch (e) {}
       }
-      const profileModal = document.getElementById('profile-modal');
-      if (profileModal && profileModal.classList.contains('active')) {
-        updateProfileSecurityUI();
-      }
-    } catch (e) {
-      console.warn('[Auth] Auth state verification sync skipped:', e.message);
     }
   });
+
+  if (!state.user || !state.user.id) return;
+
+  // 2. Pull latest remote profile fields before syncing local state back
+  firebaseDB.ref('users/' + state.user.id).once('value', (snapshot) => {
+    const remoteUser = snapshot.val();
+    if (remoteUser) {
+      state.user = normalizeUserRoleFields({ ...state.user, ...remoteUser, id: state.user.id });
+      saveLocalUserSession();
+      updateAuthUI();
+      try { syncFavouritesAfterUserLoad(); } catch (e) {}
+    }
+    syncUserToFirebase(state.user).catch(() => {});
+  }, (err) => {
+    console.warn('[Sync] Initial remote user fetch skipped:', err && err.message);
+  });
+
+  // 3. Attach real-time listeners for user profile, support messages, notifications & DMs
+  try { verifySessionStatus(); } catch (e) { console.warn('verifySessionStatus error:', e); }
+  try { loadMessagesFromFirebase(); } catch (e) { console.warn('loadMessagesFromFirebase error:', e); }
+  try {
+    if (typeof listenForNotifications === 'function') listenForNotifications(state.user.id);
+    if (typeof listenForMessages === 'function') listenForMessages(state.user.id);
+  } catch (e) { console.warn('Notification/DM listener error:', e); }
+}
+
+if (firebaseAuth && typeof firebaseAuth.onAuthStateChanged === 'function') {
+  firebaseAuth.onAuthStateChanged(async (fbUser) => {
+    window._fbAuthInitialStateResolved = true;
+    if (!fbUser) {
+      // Silently upgrade legacy localStorage sessions that still carry a saved password
+      if (state.user && state.user.email && state.user.password && !state._attemptedSilentAuth) {
+        state._attemptedSilentAuth = true;
+        try {
+          const cred = await firebaseAuth.signInWithEmailAndPassword(
+            String(state.user.email).trim().toLowerCase(),
+            state.user.password
+          );
+          if (cred && cred.user) {
+            state.user.authUid = cred.user.uid;
+            delete state.user.password;
+            saveLocalUserSession();
+            await syncFirebaseAuthVerificationState(cred.user);
+            startAuthenticatedUserSync();
+          }
+        } catch (err) {
+          console.warn('[Auth] Background legacy session upgrade skipped:', err.code || err.message);
+        }
+      }
+      return;
+    }
+    await syncFirebaseAuthVerificationState(fbUser);
+    startAuthenticatedUserSync();
+  });
+
+  // Auto-recheck verification when returning from email app / another browser tab
+  const handleAppReturnVerificationCheck = () => {
+    if (document.hidden) return;
+    const fbUser = firebaseAuth && firebaseAuth.currentUser;
+    if (!fbUser || !state.user) return;
+    if (fbUser.emailVerified && state.user.emailVerified === true) return;
+    const now = Date.now();
+    if (now - _lastVerificationReloadAt < 15000) return;
+    _lastVerificationReloadAt = now;
+    syncFirebaseAuthVerificationState(fbUser);
+  };
+  document.addEventListener('visibilitychange', handleAppReturnVerificationCheck);
+  window.addEventListener('focus', handleAppReturnVerificationCheck);
 }
 
 
@@ -6881,31 +7019,48 @@ window.manageStripeSubscription = async () => {
   }
 };
 
-window.likeCatch = (id) => {
+window.likeCatch = async (id) => {
   if (!state.user) return openPremiumModal();
+  if (!(await ensureFirebaseAuthForWrite('liking a post'))) return;
 
   const c = state.catches.find(cat => cat.id === id);
   if (!c) return;
 
-  if (!c.likedBy) c.likedBy = [];
-  const idx = c.likedBy.indexOf(state.user.id);
+  const prevLikes = c.likes || 0;
+  const prevLikedBy = Array.isArray(c.likedBy) ? [...c.likedBy] : [];
+  const nextLikedBy = [...prevLikedBy];
+  const idx = nextLikedBy.indexOf(state.user.id);
+  let nextLikes = prevLikes;
 
   if (idx === -1) {
-    c.likedBy.push(state.user.id);
-    c.likes = (c.likes || 0) + 1;
+    nextLikedBy.push(state.user.id);
+    nextLikes = prevLikes + 1;
   } else {
-    c.likedBy.splice(idx, 1);
-    c.likes = Math.max(0, (c.likes || 1) - 1);
+    nextLikedBy.splice(idx, 1);
+    nextLikes = Math.max(0, prevLikes - 1);
   }
 
-  // Global sync
-  updateCatchInFirebase(id, {
-    likes: c.likes,
-    likedBy: c.likedBy
-  });
-
-  localStorage.setItem('fishing_catches', JSON.stringify(state.catches));
+  c.likes = nextLikes;
+  c.likedBy = nextLikedBy;
   renderCatchFeed();
+
+  try {
+    await updateCatchInFirebase(id, {
+      likes: nextLikes,
+      likedBy: nextLikedBy
+    });
+    try {
+      localStorage.setItem('fishing_catches', JSON.stringify(state.catches));
+    } catch (e) { /* quota safe */ }
+  } catch (err) {
+    c.likes = prevLikes;
+    c.likedBy = prevLikedBy;
+    renderCatchFeed();
+    const msg = String((err && (err.code || err.message)) || '');
+    if (msg.toLowerCase().includes('permission_denied') || msg.toLowerCase().includes('permission denied')) {
+      promptAuthSessionRefresh('liking a post');
+    }
+  }
 };
 
 window.commentOnCatch = (id) => {
@@ -7073,6 +7228,7 @@ async function verifySessionStatus() {
 
   // Root admins are exempt from deactivation check but still benefit from sync
   const userRef = firebaseDB.ref('users/' + state.user.id);
+  userRef.off('value');
 
   try {
     // Switch to real-time listener for immediate deactivation response, role sync, and profile sync
@@ -7106,6 +7262,15 @@ async function verifySessionStatus() {
           state.user.badges = userData.badges;
           changed = true;
         }
+        if (userData.emailVerified === true && state.user.emailVerified !== true) {
+          state.user.emailVerified = true;
+          state.user.requiresEmailVerification = false;
+          changed = true;
+        }
+        if (userData.authUid && state.user.authUid !== userData.authUid) {
+          state.user.authUid = userData.authUid;
+          changed = true;
+        }
 
         const prevRole = getUserRole(state.user);
         const remoteRole = getUserRole({ ...state.user, ...userData });
@@ -7120,6 +7285,10 @@ async function verifySessionStatus() {
         if (changed) {
           saveLocalUserSession();
           updateAuthUI();
+          const profileModal = document.getElementById('profile-modal');
+          if (profileModal && profileModal.classList.contains('active') && typeof updateProfileSecurityUI === 'function') {
+            updateProfileSecurityUI();
+          }
           // If we are currently viewing the profile modal, update the preview
           const preview = document.getElementById('profile-avatar-preview');
           if (preview && state.user.avatar) {
@@ -7136,6 +7305,8 @@ async function verifySessionStatus() {
           }
         }
       }
+    }, (err) => {
+      console.warn('Session verification listener skipped:', err && err.message);
     });
 
   } catch (err) {
@@ -7246,8 +7417,9 @@ function renderUserSupportThread() {
   threadEl.scrollTop = threadEl.scrollHeight;
 }
 
-window.sendSupportMessage = () => {
+window.sendSupportMessage = async () => {
   if (!state.user) return openAuthModal();
+  if (!(await ensureFirebaseAuthForWrite('sending a support message'))) return;
 
   const input = document.getElementById('support-message-input');
   const text = input.value.trim();
@@ -7265,10 +7437,17 @@ window.sendSupportMessage = () => {
     readByUser: true
   };
 
-  // Sync to Firebase (Real-time listener handles UI and localStorage)
-  syncMessageToFirebase(msg);
-
-  input.value = '';
+  try {
+    await syncMessageToFirebase(msg);
+    input.value = '';
+  } catch (err) {
+    const errMsg = String((err && (err.code || err.message)) || '');
+    if (errMsg.toLowerCase().includes('permission_denied') || errMsg.toLowerCase().includes('permission denied')) {
+      promptAuthSessionRefresh('sending a support message');
+    } else {
+      alert('Could not send your support message right now. Please try again.');
+    }
+  }
 };
 
 // ============================================
@@ -8639,6 +8818,7 @@ window.closeCreateClubModal = () => {
 
 window.createClub = async () => {
   if (!state.user) return;
+  if (!(await ensureFirebaseAuthForWrite('creating a club'))) return;
   if (!requireVerifiedEmailForAction('creating a club')) return;
   const name = document.getElementById('club-name-input').value.trim();
   const location = document.getElementById('club-location-input').value.trim();
@@ -8657,6 +8837,7 @@ window.createClub = async () => {
     location,
     type,
     description: desc,
+    ownerId: state.user.id,
     ownerEmail: state.user.email,
     ownerName: state.user.name || 'Angler',
     members: [state.user.email],
@@ -8683,6 +8864,7 @@ window.joinClub = async (clubId) => {
     alert("Please log in to join a club.");
     return openAuthModal();
   }
+  if (!(await ensureFirebaseAuthForWrite('joining a club'))) return;
   const club = allClubs.find(c => c.id === clubId);
   if (!club) return;
 
@@ -8834,7 +9016,9 @@ function updateUnreadBadge() {
 
 window.listenForNotifications = (userId) => {
   if (!userId || !firebaseDB) return;
-  firebaseDB.ref(`users/${userId}/notifications`).on('value', (snap) => {
+  const ref = firebaseDB.ref(`users/${userId}/notifications`);
+  ref.off('value');
+  ref.on('value', (snap) => {
     const data = snap.val();
     let unreadCount = 0;
     const listEl = document.getElementById('notification-list');
@@ -8901,7 +9085,9 @@ window.listenForNotifications = (userId) => {
 
 window.listenForMessages = (userId) => {
   if (!userId || !firebaseDB) return;
-  firebaseDB.ref(`users/${userId}/messages`).on('value', (snap) => {
+  const ref = firebaseDB.ref(`users/${userId}/messages`);
+  ref.off('value');
+  ref.on('value', (snap) => {
     const data = snap.val();
     const listEl = document.getElementById('messages-list');
     const containerEl = document.getElementById('profile-messages');
@@ -8968,14 +9154,15 @@ window.clearNotifications = async () => {
   };
 })();
 
-// Initialize listener when user state changes
+// Initialize listener when user state changes (only once Firebase Auth is ready)
 let _notifListenerAttached = false;
 setInterval(() => {
-  if (state.user && state.user.id && !_notifListenerAttached) {
+  const authReady = !firebaseAuth || Boolean(firebaseAuth.currentUser);
+  if (state.user && state.user.id && authReady && !_notifListenerAttached) {
     _notifListenerAttached = true;
     listenForNotifications(state.user.id);
     listenForMessages(state.user.id);
-  } else if (!state.user && _notifListenerAttached) {
+  } else if ((!state.user || !authReady) && _notifListenerAttached) {
     _notifListenerAttached = false;
   }
 }, 3000);
@@ -9321,6 +9508,7 @@ window.reportClubContent = async (type, clubId, contentId, contentPreview, autho
 
 window.postClubChat = async () => {
   if (!currentClubId || !state.user) return;
+  if (!(await ensureFirebaseAuthForWrite('posting in club chat'))) return;
   const input = document.getElementById('club-chat-input');
   const text = input.value.trim();
   if (!text) return;
@@ -9369,6 +9557,7 @@ document.getElementById('club-catch-photo').addEventListener('change', async fun
 
 window.submitClubCatch = async () => {
   if (!currentClubId || !state.user) return;
+  if (!(await ensureFirebaseAuthForWrite('posting a club catch'))) return;
   const species = document.getElementById('club-catch-species').value.trim();
   const weight = document.getElementById('club-catch-weight').value.trim();
   
@@ -9400,6 +9589,7 @@ window.openCreateClubEventModal = () => {
 
 window.submitClubEvent = async () => {
   if (!currentClubId || !state.user) return;
+  if (!(await ensureFirebaseAuthForWrite('creating a club event'))) return;
   const title = document.getElementById('club-event-title').value.trim();
   const desc = document.getElementById('club-event-desc').value.trim();
   

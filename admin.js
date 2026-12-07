@@ -234,9 +234,80 @@ function applyDashboardRoleUI() {
   const remindBtn = document.getElementById('admin-verify-remind-all-btn');
   if (remindBtn) remindBtn.style.display = admin ? '' : 'none';
 
+  const syncVerifiedBtn = document.getElementById('admin-sync-verified-btn');
+  if (syncVerifiedBtn) syncVerifiedBtn.style.display = admin ? '' : 'none';
+
   const pwdHeader = document.getElementById('users-password-col-header');
   if (pwdHeader) pwdHeader.style.display = admin ? '' : 'none';
 }
+
+function getAdminApiBase() {
+  const host = window.location.hostname || '';
+  const proto = window.location.protocol || '';
+  if (proto === 'capacitor:' || proto === 'file:' || (host === 'localhost' && window.Capacitor)) {
+    return 'https://irishfishinghub.com';
+  }
+  return '';
+}
+
+async function getAdminIdToken() {
+  if (!firebaseAuth || !firebaseAuth.currentUser) {
+    throw new Error('Your admin Firebase session is not active yet. Please log out and sign back in.');
+  }
+  return firebaseAuth.currentUser.getIdToken(false);
+}
+
+window.adminSyncVerifiedUsers = async (silent = false) => {
+  if (!isAdmin()) return;
+  const btn = document.getElementById('admin-sync-verified-btn');
+  const origLabel = btn ? btn.textContent : '🔄 Sync Verified';
+  if (btn && !silent) {
+    btn.disabled = true;
+    btn.textContent = '🔄 Syncing...';
+  }
+
+  try {
+    const token = await getAdminIdToken();
+    const res = await fetch(`${getAdminApiBase()}/api/sync-verified-users`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || `HTTP ${res.status}`);
+    }
+
+    if (data.syncedCount > 0 || !silent) {
+      loadUsersFromFirebase((users) => {
+        state.allUsers = users;
+        loadUsersTable();
+        saveAllUsersCache(state.allUsers);
+      });
+    }
+
+    if (!silent) {
+      if (data.syncedCount > 0) {
+        const names = (data.syncedUsers || []).map(u => `• ${u.name} (${u.email})`).slice(0, 10).join('\n');
+        alert(`✅ Synced ${data.syncedCount} newly verified account(s) from Firebase Auth!\n\nTotal verified accounts: ${data.verifiedInAuth}\n\n${names}${data.syncedCount > 10 ? `\n...and ${data.syncedCount - 10} more` : ''}`);
+      } else {
+        alert(`✅ All ${data.verifiedInAuth} verified account(s) are already up to date!`);
+      }
+    }
+  } catch (err) {
+    console.warn('[Admin] Verification sync skipped/failed:', err.message);
+    if (!silent) {
+      alert('Could not sync verified accounts: ' + (err.message || 'Please try again.'));
+    }
+  } finally {
+    if (btn && !silent) {
+      btn.disabled = false;
+      btn.textContent = origLabel;
+    }
+  }
+};
 
 function loadAdminDashboard() {
   if (!isStaff()) return;
@@ -259,6 +330,11 @@ function loadAdminDashboard() {
     loadUsersTable();
     saveAllUsersCache(state.allUsers);
   });
+
+  // Automatically reconcile any newly-verified Firebase Auth accounts in the background
+  if (isAdmin()) {
+    adminSyncVerifiedUsers(true);
+  }
 
   loadModeratorRequests();
   loadTicketMetaFromFirebase();
@@ -2295,6 +2371,34 @@ const EMAIL_TEMPLATES = {
   custom: { subject: "", body: "" }
 };
 
+function getFilteredBroadcastRecipients(audience = 'all') {
+  const seen = new Set();
+  return (state.allUsers || []).filter((u) => {
+    if (!u || typeof u !== 'object' || u.active === false) return false;
+    const email = String(u.email || '').trim().toLowerCase();
+    if (!email || !email.includes('@') || seen.has(email)) return false;
+    if (audience === 'verified' && u.emailVerified !== true) return false;
+    if (audience === 'unverified' && u.emailVerified === true) return false;
+    seen.add(email);
+    return true;
+  });
+}
+
+window.updateEmailAudienceSummary = () => {
+  const countEl = document.getElementById('email-total-members');
+  const sendBtn = document.getElementById('btn-send-direct-email');
+  if (emailTarget) {
+    if (countEl) countEl.innerHTML = `Single Recipient: <span style="color:var(--primary-color)">${sanitizeHTML(emailTarget)}</span>`;
+    if (sendBtn) sendBtn.textContent = '📤 Send Directly';
+    return;
+  }
+  const audience = document.getElementById('email-audience-select')?.value || 'all';
+  const recipients = getFilteredBroadcastRecipients(audience);
+  const label = audience === 'verified' ? 'Verified Members' : (audience === 'unverified' ? 'Unverified Members' : 'Active Members');
+  if (countEl) countEl.textContent = `${recipients.length} ${label}`;
+  if (sendBtn) sendBtn.textContent = `🚀 Send to ${recipients.length} Member${recipients.length === 1 ? '' : 's'}`;
+};
+
 window.openEmailCenter = (email = null) => {
   if (!isAdmin()) return alert('Only admins can access the Communication Center.');
   const center = document.getElementById('admin-email-center');
@@ -2302,13 +2406,19 @@ window.openEmailCenter = (email = null) => {
     center.style.display = 'block';
     emailTarget = email;
 
+    const audienceBox = document.getElementById('email-audience-box');
+    if (audienceBox) audienceBox.style.display = email ? 'none' : '';
+    const statusEl = document.getElementById('email-status-text');
+    if (statusEl) statusEl.textContent = '';
+
     if (email) {
-      document.getElementById('email-total-members').innerHTML = `Single Recipient: <span style="color:var(--primary-color)">${email}</span>`;
       loadEmailTemplate('welcome');
     } else {
-      document.getElementById('email-total-members').textContent = `${state.allUsers.length} Members`;
+      const sel = document.getElementById('email-audience-select');
+      if (sel) sel.value = 'all';
       loadEmailTemplate('update');
     }
+    updateEmailAudienceSummary();
 
     center.scrollIntoView({ behavior: 'smooth' });
   }
@@ -2333,35 +2443,144 @@ window.loadEmailTemplate = (type) => {
   });
 };
 
-window.broadcastEmailToAll = async () => {
-  const subject = document.getElementById('email-subject').value.trim();
-  const body = document.getElementById('email-body').value.trim();
-  const statusEl = document.getElementById('email-status-text');
+function formatEmailBodyPreviewHtml(rawText) {
+  const esc = (s) => String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
-  if (!subject || !body) { alert('Please provide both a subject and a message body.'); return; }
+  const lines = String(rawText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+  return lines.map((line) => {
+    if (line.trim() === '') {
+      return '<div style="height:18px; line-height:18px; font-size:18px;">&nbsp;</div>';
+    }
+    let formatted = esc(line)
+      .replace(/^ +/g, (m) => '&nbsp;'.repeat(m.length))
+      .replace(/  +/g, (m) => ' ' + '&nbsp;'.repeat(m.length - 1))
+      .replace(/(https?:\/\/[^\s<>"']+)/gi, '<a href="$1" target="_blank" rel="noopener noreferrer" style="color:#00d4ff; text-decoration:underline;">$1</a>');
+    const isBullet = /^\s*([-•*]|\d+\.)\s+/.test(line);
+    const indentStyle = isBullet ? 'padding-left:14px;' : '';
+    return `<p style="margin:0 0 8px 0; padding:0; ${indentStyle} font-family:Arial, Helvetica, sans-serif; font-size:15px; line-height:1.7; color:#e2e8f0; white-space:pre-wrap; word-wrap:break-word;">${formatted}</p>`;
+  }).join('\n');
+}
+
+window.sendTestEmailToAdmin = async () => {
+  if (!isAdmin()) return;
+  const subject = document.getElementById('email-subject').value.trim();
+  const body = document.getElementById('email-body').value;
+  const statusEl = document.getElementById('email-status-text');
+  const testBtn = document.getElementById('btn-send-test-email');
+
+  if (!subject || !body.trim()) {
+    return alert('Please provide both a subject and a message body first.');
+  }
+
+  if (testBtn) {
+    testBtn.disabled = true;
+    testBtn.textContent = '⏳ Sending Test...';
+  }
+  if (statusEl) statusEl.textContent = 'Sending test email to your admin inbox...';
+
+  try {
+    const token = await getAdminIdToken();
+    const res = await fetch(`${getAdminApiBase()}/api/send-email`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ mode: 'test', subject, body })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || `HTTP ${res.status}`);
+    }
+    if (statusEl) statusEl.textContent = `✅ Test email sent to ${data.recipient}!`;
+    alert(`✅ Test email sent to ${data.recipient}!\n\nCheck your inbox to verify the spacing and formatting before sending to members.`);
+  } catch (err) {
+    console.error('Test email failed:', err);
+    if (statusEl) statusEl.textContent = `❌ ${err.message}`;
+    alert('Failed to send test email: ' + (err.message || 'Please try again.'));
+  } finally {
+    if (testBtn) {
+      testBtn.disabled = false;
+      testBtn.textContent = '🧪 Send Test to Me';
+    }
+  }
+};
+
+window.broadcastEmailToAll = async () => {
+  if (!isAdmin()) return alert('Only admins can send emails.');
+  const subject = document.getElementById('email-subject').value.trim();
+  // Preserve exact spacing, leading spaces, and blank lines
+  const body = document.getElementById('email-body').value;
+  const statusEl = document.getElementById('email-status-text');
+  const sendBtn = document.getElementById('btn-send-direct-email');
+
+  if (!subject || !body.trim()) {
+    alert('Please provide both a subject and a message body.');
+    return;
+  }
+
+  const audience = document.getElementById('email-audience-select')?.value || 'all';
+  const payload = emailTarget
+    ? { mode: 'single', to: emailTarget, subject, body }
+    : { mode: 'broadcast', audience, subject, body };
 
   if (emailTarget) {
-    // Single member email
-    if (!confirm(`📤 SEND TO MEMBER\n\nThis will open Gmail with a pre-filled email to ${emailTarget}.\n\nClick OK to continue.`)) return;
-
-    const mailtoLink = `mailto:${emailTarget}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-    window.location.href = mailtoLink;
-
-    statusEl.textContent = `✅ Gmail opened for ${emailTarget}`;
-    document.getElementById('email-last-sent').textContent = new Date().toLocaleString('en-GB');
+    if (!confirm(`📤 SEND EMAIL DIRECTLY\n\nRecipient: ${emailTarget}\nSubject: ${subject}\n\nThis will send immediately from irishfishinghub@gmail.com with all your paragraph spacing preserved.\n\nClick OK to send now.`)) return;
   } else {
-    // Broadcast to all members
-    if (!confirm(`🚀 BROADCAST TO ALL MEMBERS\n\nThis will open Gmail with ${state.allUsers.length} recipients in BCC.\n\nYou'll be able to review and send from Gmail.\n\nClick OK to continue.`)) return;
+    const targetUsers = getFilteredBroadcastRecipients(audience);
+    const audienceLabel = audience === 'verified' ? 'verified members' : (audience === 'unverified' ? 'unverified members' : 'active members');
+    if (!confirm(`🚀 SEND BROADCAST DIRECTLY\n\nAudience: ${targetUsers.length} ${audienceLabel} (sent privately via BCC)\nSubject: ${subject}\n\nThis will send immediately from irishfishinghub@gmail.com with all your paragraph spacing preserved.\n\nClick OK to send now.`)) return;
+  }
 
-    // Collect all email addresses
-    const allEmails = state.allUsers.map(u => u.email).join(',');
+  if (sendBtn) {
+    sendBtn.disabled = true;
+    sendBtn.textContent = '⏳ Sending...';
+  }
+  if (statusEl) statusEl.textContent = emailTarget ? `Sending directly to ${emailTarget}...` : 'Sending broadcast directly via Irish Fishing Hub mail server...';
 
-    // Use BCC to hide recipients from each other
-    const mailtoLink = `mailto:?bcc=${encodeURIComponent(allEmails)}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-    window.location.href = mailtoLink;
+  try {
+    const token = await getAdminIdToken();
+    const res = await fetch(`${getAdminApiBase()}/api/send-email`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `HTTP ${res.status}`);
+    }
 
-    statusEl.textContent = `✅ Gmail opened with ${state.allUsers.length} recipients in BCC`;
-    document.getElementById('email-last-sent').textContent = new Date().toLocaleString('en-GB');
+    const nowLabel = new Date().toLocaleString('en-GB');
+    document.getElementById('email-last-sent').textContent = nowLabel;
+
+    if (emailTarget) {
+      statusEl.textContent = `✅ Email sent directly to ${emailTarget}!`;
+      logModerationAction('Direct Email Sent', `Sent "${subject}" directly to ${emailTarget}`, emailTarget);
+      alert(`✅ Email sent directly to ${emailTarget}!`);
+    } else {
+      const skippedNote = data.skippedCount > 0 ? ` (${data.skippedCount} invalid/typo address${data.skippedCount === 1 ? '' : 'es'} skipped)` : '';
+      const failedNote = Array.isArray(data.failedBatches) && data.failedBatches.length > 0
+        ? `\n⚠️ ${data.failedBatches.length} batch(es) failed — check logs.`
+        : '';
+      statusEl.textContent = `✅ Sent directly to ${data.sentCount} member(s) across ${data.batchCount} batch(es)!${skippedNote}`;
+      logModerationAction('Direct Broadcast Sent', `Sent "${subject}" to ${data.sentCount} members (${audience})`, `${data.sentCount} members`);
+      alert(`✅ Broadcast sent directly to ${data.sentCount} member(s)!${skippedNote}${failedNote}`);
+    }
+  } catch (err) {
+    console.error('Direct email send failed:', err);
+    if (statusEl) statusEl.textContent = `❌ Send failed: ${err.message}`;
+    alert('Failed to send email: ' + (err.message || 'Please check server logs and try again.'));
+  } finally {
+    if (sendBtn) sendBtn.disabled = false;
+    updateEmailAudienceSummary();
   }
 };
 
@@ -2372,9 +2591,11 @@ window.copyAllEmails = async () => {
       await navigator.clipboard.writeText(emailTarget);
       statusEl.textContent = `📋 Copied 1 email to clipboard`;
     } else {
-      const allEmails = state.allUsers.map(u => u.email).join(', ');
+      const audience = document.getElementById('email-audience-select')?.value || 'all';
+      const recipients = getFilteredBroadcastRecipients(audience);
+      const allEmails = recipients.map(u => u.email).join(', ');
       await navigator.clipboard.writeText(allEmails);
-      statusEl.textContent = `📋 Copied ${state.allUsers.length} emails to clipboard`;
+      statusEl.textContent = `📋 Copied ${recipients.length} emails to clipboard`;
     }
   } catch (err) {
     console.error('Failed to copy emails: ', err);
@@ -2383,17 +2604,37 @@ window.copyAllEmails = async () => {
 };
 
 window.testEmailPreview = () => {
-  const subject = document.getElementById('email-subject').value;
-  const body = document.getElementById('email-body').value;
+  const subject = document.getElementById('email-subject').value || '(No Subject)';
+  const body = document.getElementById('email-body').value || '(No Body)';
+  const safeSubject = sanitizeHTML(subject);
+  const bodyHtml = formatEmailBodyPreviewHtml(body);
   const previewWindow = window.open('', '_blank');
-  previewWindow.document.write(`
-    <html><body style="font-family:sans-serif;padding:40px;background:#f4f4f4;">
-      <div style="max-width:600px;margin:0 auto;background:white;padding:30px;border-radius:10px;">
-        <h1 style="font-size:1.2rem;border-bottom:1px solid #eee;">${subject || '(No Subject)'}</h1>
-        <div style="white-space:pre-wrap;line-height:1.6;">${body || '(No Body)'}</div>
-      </div>
-    </body></html>
-  `);
+  if (!previewWindow) return alert('Pop-up blocked — please allow pop-ups to preview the email.');
+  previewWindow.document.write(`<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>Preview: ${safeSubject}</title></head>
+<body style="margin:0; padding:24px 12px; background-color:#07111e; font-family:Arial, Helvetica, sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:620px; margin:0 auto; background-color:#0d1b2a; color:#e2e8f0; border-radius:14px; border:1px solid #1e3a5f; overflow:hidden;">
+    <tr>
+      <td align="center" style="background-color:#0a192f; padding:24px 28px; border-bottom:1px solid #1e3a5f;">
+        <h1 style="margin:0; color:#00d4ff; font-size:22px; font-weight:700;">Irish Fishing Hub</h1>
+        <p style="margin:6px 0 0; color:#94a3b8; font-size:13px;">${safeSubject}</p>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:30px 30px 26px 30px; background-color:#0d1b2a;">
+        ${bodyHtml}
+      </td>
+    </tr>
+    <tr>
+      <td align="center" style="background-color:#091524; padding:18px 24px; border-top:1px solid #1e3a5f; font-size:12px; color:#94a3b8;">
+        Sent from <strong style="color:#cbd5e1;">Irish Fishing Hub</strong> &bull; <span style="color:#00d4ff;">irishfishinghub.com</span>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`);
+  previewWindow.document.close();
 };
 
 // ============================================

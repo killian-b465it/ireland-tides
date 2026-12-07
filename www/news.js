@@ -175,10 +175,13 @@ window.renderFishingNews = () => {
   }).join('');
 };
 
+let newsAutoRefreshTimer = null;
+let newsMetaTickTimer = null;
+
 window.loadFishingNews = async (forceRefresh = false) => {
   if (isLoadingNews) return;
 
-  // Hydrate instantly from cache on first open (cache valid for 10 min unless forced)
+  // Hydrate instantly from cache on first open, but always background-refresh if > 2 min old
   if (!forceRefresh && allFishingNews.length === 0) {
     try {
       const cached = JSON.parse(localStorage.getItem('ifh_news_cache') || 'null');
@@ -188,7 +191,7 @@ window.loadFishingNews = async (forceRefresh = false) => {
         newsLastUpdated = cached.updatedAt || null;
         populateNewsSourcesUI();
         renderFishingNews();
-        if (Date.now() - (cached.savedAt || 0) < 10 * 60 * 1000) {
+        if (Date.now() - (cached.savedAt || 0) < 2 * 60 * 1000) {
           return;
         }
       }
@@ -205,15 +208,19 @@ window.loadFishingNews = async (forceRefresh = false) => {
     renderFishingNews();
   }
 
+  let fetchSucceeded = false;
   try {
-    const endpoint = getNewsApiEndpoint() + (forceRefresh ? '?t=' + Date.now() : '');
-    const res = await fetch(endpoint);
+    const endpoint = getNewsApiEndpoint() + (forceRefresh ? '?fresh=1&t=' + Date.now() : '');
+    const res = await fetch(endpoint, {
+      cache: forceRefresh ? 'no-store' : 'no-cache'
+    });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     if (Array.isArray(data.articles)) {
       allFishingNews = data.articles;
       newsSourcesMeta = data.sources || [];
       newsLastUpdated = data.updatedAt || new Date().toISOString();
+      fetchSucceeded = true;
       try {
         localStorage.setItem('ifh_news_cache', JSON.stringify({
           articles: allFishingNews,
@@ -238,12 +245,39 @@ window.loadFishingNews = async (forceRefresh = false) => {
     isLoadingNews = false;
     if (refreshBtn) {
       refreshBtn.disabled = false;
-      refreshBtn.textContent = '🔄 Refresh';
+      if (forceRefresh && fetchSucceeded) {
+        refreshBtn.textContent = '✅ Updated';
+        setTimeout(() => {
+          if (!isLoadingNews && refreshBtn) refreshBtn.textContent = '🔄 Refresh';
+        }, 1800);
+      } else {
+        refreshBtn.textContent = '🔄 Refresh';
+      }
     }
     populateNewsSourcesUI();
     renderFishingNews();
   }
 };
+
+function startNewsAutoRefresh() {
+  if (!newsAutoRefreshTimer) {
+    newsAutoRefreshTimer = setInterval(() => {
+      const newsPage = document.getElementById('page-news');
+      if (!document.hidden && newsPage && newsPage.style.display !== 'none') {
+        loadFishingNews(true);
+      }
+    }, 5 * 60 * 1000);
+  }
+  if (!newsMetaTickTimer) {
+    newsMetaTickTimer = setInterval(() => {
+      const metaEl = document.getElementById('news-results-meta');
+      const newsPage = document.getElementById('page-news');
+      if (metaEl && newsLastUpdated && newsPage && newsPage.style.display !== 'none') {
+        renderFishingNews();
+      }
+    }, 60 * 1000);
+  }
+}
 
 // Hook into showPage so opening the Fishing News tab loads fresh headlines automatically
 (function patchShowPageForNews() {
@@ -252,6 +286,7 @@ window.loadFishingNews = async (forceRefresh = false) => {
     if (origShowPage) origShowPage(pageId, skipHistory);
     if (pageId === 'news') {
       loadFishingNews(false);
+      startNewsAutoRefresh();
     }
   };
 })();

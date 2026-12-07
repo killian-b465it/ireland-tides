@@ -325,6 +325,7 @@ if (listingPhotoInput) {
 
 window.submitListing = async () => {
   if (!state.user) return openAuthModal();
+  if (typeof ensureFirebaseAuthForWrite === 'function' && !(await ensureFirebaseAuthForWrite('posting a marketplace listing'))) return;
   if (typeof requireVerifiedEmailForAction === 'function' && !requireVerifiedEmailForAction('posting a marketplace listing')) return;
   const title = document.getElementById('listing-title').value.trim();
   const price = document.getElementById('listing-price').value.trim();
@@ -412,6 +413,7 @@ window.closeContactSellerModal = () => {
 
 window.submitContactSeller = async () => {
   if (!state.user || !firebaseDB) return;
+  if (typeof ensureFirebaseAuthForWrite === 'function' && !(await ensureFirebaseAuthForWrite('messaging a seller'))) return;
   const title = document.getElementById('contact-seller-title').value;
   const sellerId = document.getElementById('contact-seller-id').value;
   const msg = document.getElementById('contact-seller-msg').value.trim();
@@ -520,6 +522,7 @@ window.closePrivateChatModal = () => {
 
 window.submitPrivateChatMessage = async () => {
   if (!state.user || !firebaseDB || !currentPrivateChatId || !currentPrivateChatOtherId) return;
+  if (typeof ensureFirebaseAuthForWrite === 'function' && !(await ensureFirebaseAuthForWrite('sending a message'))) return;
   const inputEl = document.getElementById('private-chat-input');
   const text = inputEl.value.trim();
   if (!text) return;
