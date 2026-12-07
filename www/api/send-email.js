@@ -9,7 +9,7 @@
  */
 
 const nodemailer = require('nodemailer');
-const { getFirebaseAdmin, verifyAdminRequest } = require('./_firebase-admin');
+const { rtdbGet, verifyAdminRequest } = require('./_firebase-admin');
 
 const OBVIOUS_BAD_TLDS = ['.con', '.xom', '.comc', '.cmo', '.ocm', '.vom', '.coom'];
 const OBVIOUS_BAD_DOMAINS = ['ail.com', 'gmai.com', 'gmial.com', 'gamil.com', 'hotmial.com', 'outlok.com'];
@@ -170,9 +170,7 @@ module.exports = async function handler(req, res) {
       }
       recipients = [target];
     } else if (mode === 'broadcast') {
-      const { db } = getFirebaseAdmin();
-      const usersSnap = await db.ref('users').once('value');
-      const usersObj = usersSnap.val() || {};
+      const usersObj = (await rtdbGet('users')) || {};
       const seen = new Set();
 
       for (const u of Object.values(usersObj)) {

@@ -7,7 +7,12 @@
  *   2. Vercel Cron Job secret:       Authorization: Bearer <CRON_SECRET>
  */
 
-const { getFirebaseAdmin, verifyAdminRequest } = require('./_firebase-admin');
+const {
+  listAllAuthUsers,
+  rtdbGet,
+  rtdbPatchRoot,
+  verifyAdminRequest
+} = require('./_firebase-admin');
 
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -35,33 +40,24 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    const { auth, db } = getFirebaseAdmin();
-
-    // 1. List all Firebase Auth users
-    const authUsers = [];
-    let pageToken;
-    do {
-      const resPage = await auth.listUsers(1000, pageToken);
-      authUsers.push(...resPage.users);
-      pageToken = resPage.pageToken;
-    } while (pageToken);
+    // 1. Fetch all Firebase Auth users & RTDB /users + /usersByAuthUid in parallel
+    const [authUsers, rtdbUsersRaw, existingMapRaw] = await Promise.all([
+      listAllAuthUsers(),
+      rtdbGet('users'),
+      rtdbGet('usersByAuthUid')
+    ]);
 
     const authByUid = new Map();
     const authByEmail = new Map();
     let verifiedInAuth = 0;
     for (const u of authUsers) {
       if (u.emailVerified) verifiedInAuth++;
-      authByUid.set(u.uid, u);
-      if (u.email) authByEmail.set(u.email.toLowerCase(), u);
+      if (u.localId) authByUid.set(u.localId, u);
+      if (u.email) authByEmail.set(String(u.email).toLowerCase(), u);
     }
 
-    // 2. Load RTDB /users and /usersByAuthUid
-    const [usersSnap, mapSnap] = await Promise.all([
-      db.ref('users').once('value'),
-      db.ref('usersByAuthUid').once('value')
-    ]);
-    const rtdbUsers = usersSnap.val() || {};
-    const existingMap = mapSnap.val() || {};
+    const rtdbUsers = rtdbUsersRaw || {};
+    const existingMap = existingMapRaw || {};
 
     const updates = {};
     const syncedUsers = [];
@@ -78,12 +74,12 @@ module.exports = async function handler(req, res) {
         updates[`users/${userId}/requiresEmailVerification`] = false;
         changed = true;
       }
-      if (u.authUid !== authUser.uid) {
-        updates[`users/${userId}/authUid`] = authUser.uid;
+      if (u.authUid !== authUser.localId) {
+        updates[`users/${userId}/authUid`] = authUser.localId;
         changed = true;
       }
-      if (existingMap[authUser.uid] !== userId) {
-        updates[`usersByAuthUid/${authUser.uid}`] = userId;
+      if (existingMap[authUser.localId] !== userId) {
+        updates[`usersByAuthUid/${authUser.localId}`] = userId;
       }
 
       if (changed) {
@@ -96,7 +92,7 @@ module.exports = async function handler(req, res) {
     }
 
     if (Object.keys(updates).length > 0) {
-      await db.ref().update(updates);
+      await rtdbPatchRoot(updates);
     }
 
     return res.status(200).json({
