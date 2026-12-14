@@ -2688,3 +2688,32 @@ html[data-theme="light"] .offline-snapshot-badge {
     border-color: #f59e0b;
     color: #92400e;
 }
+
+/* Unified Poor Tier Styling for Best Windows & Favourite Marks */
+.best-window-item.tier-poor,
+.fav-best-bite-card.tier-poor {
+    border-color: rgba(239, 68, 68, 0.45);
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.14), rgba(14, 165, 233, 0.04));
+}
+
+.bw-score-pill.tier-poor,
+.fav-best-bite-card.tier-poor .fav-best-bite-score {
+    background: rgba(239, 68, 68, 0.22);
+    color: #fca5a5;
+}
+
+.fav-best-bite-card.tier-poor .fav-best-bite-eyebrow {
+    color: var(--accent-danger);
+}
+
+html[data-theme="light"] .best-window-item.tier-poor,
+html[data-theme="light"] .fav-best-bite-card.tier-poor {
+    background: linear-gradient(135deg, #fef2f2, #fff7ed);
+    border-color: #f87171;
+}
+
+html[data-theme="light"] .bw-score-pill.tier-poor,
+html[data-theme="light"] .fav-best-bite-card.tier-poor .fav-best-bite-score {
+    background: #fee2e2;
+    color: #991b1b;
+}
