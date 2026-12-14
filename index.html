@@ -39,7 +39,7 @@
 
   <!-- App Styles -->
   <link rel="stylesheet" href="style.css?v=4.4.0">
-  <link rel="stylesheet" href="theme-v4.css?v=4.4.3">
+  <link rel="stylesheet" href="theme-v4.css?v=4.5.0">
 
 
   <!-- Firebase SDK -->
@@ -319,6 +319,9 @@
       </div>
     </div>
 
+    <!-- Live Met Eireann Weather Warnings Banner (hidden automatically when no active warnings) -->
+    <div id="met-warnings-banner" class="met-warnings-banner" style="display: none;"></div>
+
     <!-- Sponsor Banner -->
     <div class="sponsor-banner-wrapper" id="sponsor-banner-wrapper" style="display: none;">
       <div class="sponsor-banner">
@@ -417,10 +420,10 @@
           </div>
         </div>
 
-        <!-- Wave & Swell Forecast Card -->
+        <!-- Wave, Swell & Sea Temp Forecast Card -->
         <div class="card fade-in" id="swell-card" style="display: none;">
           <div class="card-header">
-            <span class="card-title">🌊 Wave & Swell Forecast</span>
+            <span class="card-title">🌊 Wave, Swell &amp; Sea Temp</span>
           </div>
           <div id="swell-display">
             <div class="loading">
@@ -3293,7 +3296,7 @@
   <script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.min.js"></script>
   <script src="https://js.stripe.com/v3/"></script>
   <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.2/dist/browser-image-compression.js"></script>
-  <script src="app.js?v=4.4.3"></script>
+  <script src="app.js?v=4.5.0"></script>
   <script src="marketplace.js?v=4.4.2"></script>
   <script src="news.js?v=4.4.2"></script>
   <script src="sponsors.js?v=4.4.0"></script>

@@ -1209,6 +1209,8 @@ document.addEventListener('DOMContentLoaded', () => {
     selectRigGuide('cod-whiting');
     // Delay to ensure DOM elements are ready before syncing live data
     setTimeout(() => fetchAllLiveStationData(), 500);
+    setTimeout(() => fetchMetEireannWarnings(), 900);
+    setInterval(() => fetchMetEireannWarnings(), 15 * 60 * 1000);
     startAutoUpdate();
   } catch (e) {
     console.error('Map/dashboard startup error:', e);
@@ -2198,6 +2200,7 @@ async function fetchTideData(station) {
 
     if (stationData.length > 0) {
       state.tideData[station.id] = stationData;
+      saveStationOfflineSnapshot(station.id, 'tide', stationData.slice(-48));
       displayTideData(station, stationData);
       updateChart(stationData);
       updateFishingConditions(station);
@@ -2207,11 +2210,201 @@ async function fetchTideData(station) {
     }
   } catch (err) {
     console.error(`Failed to fetch tide data for ${station.id}: `, err);
-    displayCalculatedTides(station);
+    const cachedTide = loadStationOfflineSnapshot(station.id, 'tide');
+    if (cachedTide && Array.isArray(cachedTide.data) && cachedTide.data.length > 0) {
+      state.tideData[station.id] = cachedTide.data;
+      displayTideData(station, cachedTide.data, cachedTide.savedAt);
+      updateChart(cachedTide.data);
+      updateFishingConditions(station);
+    } else {
+      displayCalculatedTides(station);
+    }
   }
 }
 
-function displayTideData(station, data) {
+// ============================================
+// Offline Coastal Snapshots (Zero-Signal Marks)
+// ============================================
+const OFFLINE_SNAPSHOT_KEY = 'ifh_offline_snapshots_v1';
+const OFFLINE_SNAPSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+function saveStationOfflineSnapshot(stationId, kind, payload) {
+  if (!stationId || !kind || !payload) return;
+  try {
+    const store = JSON.parse(localStorage.getItem(OFFLINE_SNAPSHOT_KEY) || '{}');
+    if (!store[stationId] || typeof store[stationId] !== 'object') {
+      store[stationId] = {};
+    }
+    store[stationId][kind] = { savedAt: Date.now(), data: payload };
+    store[stationId]._updatedAt = Date.now();
+
+    // Keep only the 10 most recently visited stations so localStorage stays compact
+    const keys = Object.keys(store);
+    if (keys.length > 10) {
+      keys
+        .sort((a, b) => (store[b]._updatedAt || 0) - (store[a]._updatedAt || 0))
+        .slice(10)
+        .forEach(k => delete store[k]);
+    }
+    localStorage.setItem(OFFLINE_SNAPSHOT_KEY, JSON.stringify(store));
+  } catch (e) {
+    // Ignore quota errors in private/restricted storage
+  }
+}
+
+function loadStationOfflineSnapshot(stationId, kind) {
+  if (!stationId || !kind) return null;
+  try {
+    const store = JSON.parse(localStorage.getItem(OFFLINE_SNAPSHOT_KEY) || '{}');
+    const entry = store && store[stationId] && store[stationId][kind];
+    if (!entry || !entry.savedAt || !entry.data) return null;
+    if (Date.now() - entry.savedAt > OFFLINE_SNAPSHOT_MAX_AGE_MS) return null;
+    return entry;
+  } catch (e) {
+    return null;
+  }
+}
+
+function formatOfflineAge(savedAt) {
+  const mins = Math.max(1, Math.round((Date.now() - savedAt) / 60000));
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem > 0 ? `${hrs}h ${rem}m ago` : `${hrs}h ago`;
+}
+
+// ============================================
+// Live Met Eireann Warnings Banner
+// ============================================
+async function fetchMetEireannWarnings() {
+  const banner = document.getElementById('met-warnings-banner');
+  if (!banner) return;
+  try {
+    const apiBase = typeof getAppApiBase === 'function' ? getAppApiBase() : '';
+    const res = await fetch(`${apiBase}/api/warnings`);
+    if (!res.ok) return;
+    const payload = await res.json();
+    const warnings = Array.isArray(payload?.warnings) ? payload.warnings : [];
+    if (warnings.length === 0) {
+      banner.style.display = 'none';
+      banner.innerHTML = '';
+      return;
+    }
+
+    const topLevel = warnings[0].level || 'yellow';
+    const levelLabel = topLevel === 'red' ? 'STATUS RED' : topLevel === 'orange' ? 'STATUS ORANGE' : 'STATUS YELLOW';
+    const levelIcon = topLevel === 'red' ? '🚨' : topLevel === 'orange' ? '⚠️' : '⚡';
+
+    const itemsHtml = warnings.map((w) => {
+      const expStr = w.expiry
+        ? new Date(w.expiry).toLocaleString('en-IE', { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+        : '';
+      const regionsText = Array.isArray(w.regions) && w.regions.length > 0
+        ? `<div class="met-warn-regions">Areas: ${sanitizeHTML(w.regions.slice(0, 8).join(', '))}${w.regions.length > 8 ? ' + more' : ''}</div>`
+        : '';
+      return `
+        <div class="met-warn-item met-warn-${w.level}">
+          <div class="met-warn-headline">
+            <span class="met-warn-pill met-pill-${w.level}">${w.level.toUpperCase()}</span>
+            <strong>${sanitizeHTML(w.headline)}</strong>
+            ${expStr ? `<span class="met-warn-exp">Until ${expStr}</span>` : ''}
+          </div>
+          ${w.description ? `<p class="met-warn-desc">${sanitizeHTML(w.description)}</p>` : ''}
+          ${regionsText}
+        </div>`;
+    }).join('');
+
+    banner.className = `met-warnings-banner met-banner-${topLevel}`;
+    banner.innerHTML = `
+      <div class="met-warnings-header" onclick="toggleMetWarningsDetails()" role="button" tabindex="0">
+        <div class="met-warnings-summary">
+          <span class="met-warn-icon">${levelIcon}</span>
+          <span class="met-warn-badge">${levelLabel}</span>
+          <span class="met-warn-title">${sanitizeHTML(warnings[0].headline)}${warnings.length > 1 ? ` (+${warnings.length - 1} more)` : ''}</span>
+        </div>
+        <span class="met-warn-toggle" id="met-warnings-toggle-label">Details ▾</span>
+      </div>
+      <div class="met-warnings-details" id="met-warnings-details" style="display: none;">
+        ${itemsHtml}
+        <div class="met-warn-source">Source: Met Éireann Open Data · Check local coastal conditions before heading out.</div>
+      </div>`;
+    banner.style.display = 'block';
+  } catch (e) {
+    // Keep silent if offline or unavailable
+  }
+}
+
+window.toggleMetWarningsDetails = () => {
+  const details = document.getElementById('met-warnings-details');
+  const lbl = document.getElementById('met-warnings-toggle-label');
+  if (!details) return;
+  const isOpen = details.style.display !== 'none';
+  details.style.display = isOpen ? 'none' : 'block';
+  if (lbl) lbl.textContent = isOpen ? 'Details ▾' : 'Hide ▴';
+};
+
+// ============================================
+// Next High / Low Tide Countdown & Spring / Neap Cycle
+// ============================================
+function buildTideMetaHtml(station, nowDate = new Date()) {
+  if (!station) return '';
+  const now = nowDate;
+  const stepMs = 10 * 60 * 1000; // 10-minute resolution
+  const horizonMs = 13 * 60 * 60 * 1000;
+
+  let nextExtreme = null;
+  let prevLvl = calculateTideLevel(new Date(now.getTime() - stepMs), station).level;
+  let currLvl = calculateTideLevel(now, station).level;
+
+  for (let offset = stepMs; offset <= horizonMs; offset += stepMs) {
+    const t = new Date(now.getTime() + offset);
+    const nextLvl = calculateTideLevel(t, station).level;
+    if (currLvl > prevLvl && currLvl > nextLvl) {
+      nextExtreme = { type: 'High Tide', icon: '🔺', time: new Date(now.getTime() + offset - stepMs), level: currLvl };
+      break;
+    }
+    if (currLvl < prevLvl && currLvl < nextLvl) {
+      nextExtreme = { type: 'Low Tide', icon: '🔻', time: new Date(now.getTime() + offset - stepMs), level: currLvl };
+      break;
+    }
+    prevLvl = currLvl;
+    currLvl = nextLvl;
+  }
+
+  let countdownHtml = '';
+  if (nextExtreme) {
+    const diffMins = Math.max(1, Math.round((nextExtreme.time.getTime() - now.getTime()) / 60000));
+    const hrs = Math.floor(diffMins / 60);
+    const mins = diffMins % 60;
+    const relStr = hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
+    const timeStr = nextExtreme.time.toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit', hour12: false });
+    countdownHtml = `<div class="tide-countdown-pill">${nextExtreme.icon} Next <strong>${nextExtreme.type}</strong> in <strong>${relStr}</strong> (${timeStr})</div>`;
+  }
+
+  // Spring vs Neap tide cycle from lunar age
+  let cycleHtml = '';
+  if (typeof calculateMoonState === 'function') {
+    const moon = calculateMoonState(now);
+    if (moon && typeof moon.age === 'number') {
+      const distToSpring = Math.min(moon.age, 29.53059 - moon.age, Math.abs(moon.age - 14.765));
+      const distToNeap = Math.min(Math.abs(moon.age - 7.38), Math.abs(moon.age - 22.15));
+      let cycleClass = 'tide-cycle-mid';
+      let cycleText = 'Mid-Range Tide · Moderate Flow';
+      if (distToSpring <= 2.6) {
+        cycleClass = 'tide-cycle-spring';
+        cycleText = 'Spring Tide · Strong Flow';
+      } else if (distToNeap <= 2.6) {
+        cycleClass = 'tide-cycle-neap';
+        cycleText = 'Neap Tide · Light Flow';
+      }
+      cycleHtml = `<div class="tide-cycle-badge ${cycleClass}">🌙 ${cycleText}</div>`;
+    }
+  }
+
+  return `<div class="tide-meta-stack">${countdownHtml}${cycleHtml}</div>`;
+}
+
+function displayTideData(station, data, offlineSavedAt = null) {
   const container = document.getElementById('tide-current');
   const latest = data[data.length - 1];
   const level = latest[2];
@@ -2224,10 +2417,15 @@ function displayTideData(station, data) {
   }
 
   const icon = dir === 'rising' ? '↑' : dir === 'falling' ? '↓' : '→';
+  const offlineBadge = offlineSavedAt
+    ? `<div class="offline-snapshot-badge">📡 Offline snapshot · saved ${formatOfflineAge(offlineSavedAt)}</div>`
+    : '';
   container.innerHTML = `
     <div class="tide-level">${level.toFixed(2)}<span class="tide-unit">m</span></div>
     <div class="tide-status ${dir}">${icon} ${dir.toUpperCase()}</div>
-    <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 8px;">
+    ${buildTideMetaHtml(station)}
+    ${offlineBadge}
+    <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 6px;">
       Updated: ${time.toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit' })}
     </div>
     `;
@@ -2504,7 +2702,8 @@ function displayCalculatedTides(station) {
   container.innerHTML = `
     <div class="tide-level">${level.toFixed(2)}<span class="tide-unit">m</span></div>
     <div class="tide-status ${direction}">${icon} ${direction.toUpperCase()}</div>
-    <div style="font-size: 0.75rem; color: var(--accent-warning); margin-top: 8px;">⚠️ Estimated</div>
+    ${buildTideMetaHtml(station, now)}
+    <div style="font-size: 0.75rem; color: var(--accent-warning); margin-top: 6px;">⚠️ Estimated</div>
     `;
 
   // Sync sidebar list with calculated data
@@ -2534,7 +2733,7 @@ async function fetchWeatherData(station) {
 
   const proxyUrl = `${apiBase}/api/weather?lat=${station.lat}&lon=${station.lon}`;
   const directWttrUrl = `https://wttr.in/${station.lat},${station.lon}?format=j1`;
-  const directMeteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${station.lat}&longitude=${station.lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto`;
+  const directMeteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${station.lat}&longitude=${station.lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m,pressure_msl&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto`;
 
   const tryFetch = async (url, timeoutMs) => {
     const controller = new AbortController();
@@ -2573,6 +2772,18 @@ async function fetchWeatherData(station) {
 
     const cur = wttr.current_condition[0];
     const days = wttr.weather;
+    const currentPressure = cur.pressure ? parseFloat(cur.pressure) : null;
+    let pressureTrend = 'steady';
+    try {
+      const hourly = days?.[0]?.hourly || [];
+      const futureSlot = hourly[Math.min(hourly.length - 1, 5)];
+      const futureP = futureSlot && futureSlot.pressure ? parseFloat(futureSlot.pressure) : null;
+      if (currentPressure != null && futureP != null && !Number.isNaN(currentPressure) && !Number.isNaN(futureP)) {
+        const diff = futureP - currentPressure;
+        if (diff >= 1.5) pressureTrend = 'rising';
+        else if (diff <= -1.5) pressureTrend = 'falling';
+      }
+    } catch (e) {}
 
     return {
       current: {
@@ -2581,7 +2792,9 @@ async function fetchWeatherData(station) {
         weather_code: mapCode(cur.weatherCode),
         wind_speed_10m: parseFloat(cur.windspeedKmph),
         wind_direction_10m: parseFloat(cur.winddirDegree),
-        relative_humidity_2m: parseFloat(cur.humidity)
+        relative_humidity_2m: parseFloat(cur.humidity),
+        pressure_msl: currentPressure,
+        pressure_trend: pressureTrend
       },
       daily: {
         time: days.map(d => d.date),
@@ -2673,6 +2886,18 @@ async function fetchWeatherData(station) {
       dailySunset.push(sunsetStr);
     });
 
+    const curPressure = typeof curDetails.air_pressure_at_sea_level === 'number'
+      ? curDetails.air_pressure_at_sea_level
+      : null;
+    let metNoTrend = 'steady';
+    const futureItem = timeseries[Math.min(6, timeseries.length - 1)];
+    const futurePressure = futureItem?.data?.instant?.details?.air_pressure_at_sea_level;
+    if (curPressure != null && typeof futurePressure === 'number') {
+      const diff = futurePressure - curPressure;
+      if (diff >= 1.5) metNoTrend = 'rising';
+      else if (diff <= -1.5) metNoTrend = 'falling';
+    }
+
     return {
       current: {
         temperature_2m: curDetails.air_temperature,
@@ -2680,7 +2905,9 @@ async function fetchWeatherData(station) {
         weather_code: currentWeatherCode,
         wind_speed_10m: (curDetails.wind_speed || 0) * 3.6, // m/s to km/h
         wind_direction_10m: curDetails.wind_from_direction || 0,
-        relative_humidity_2m: curDetails.relative_humidity || 80
+        relative_humidity_2m: curDetails.relative_humidity || 80,
+        pressure_msl: curPressure,
+        pressure_trend: metNoTrend
       },
       daily: {
         time: dailyDates,
@@ -2737,6 +2964,7 @@ async function fetchWeatherData(station) {
       }
     }
 
+    saveStationOfflineSnapshot(station.id, 'weather', data);
     displayWeatherData(data.current);
     state.currentWeatherData = data.current;
     state.currentWeatherDaily = data.daily;
@@ -2748,6 +2976,16 @@ async function fetchWeatherData(station) {
   } catch (err) {
     const isTimeout = err.name === 'AbortError';
     console.warn(`Weather fetch ${isTimeout ? 'timed out' : 'failed'} for ${station.id}:`, err);
+    const cachedWeather = loadStationOfflineSnapshot(station.id, 'weather');
+    if (cachedWeather && cachedWeather.data && cachedWeather.data.current) {
+      displayWeatherData(cachedWeather.data.current, cachedWeather.savedAt);
+      state.currentWeatherData = cachedWeather.data.current;
+      state.currentWeatherDaily = cachedWeather.data.daily || null;
+      renderSolunarCard();
+      updateFishingConditions(station);
+      renderBestFishingWindows(station);
+      return;
+    }
     container.innerHTML = `
       <div class="error-message fade-in">
         <span>⚠️ ${isTimeout ? 'Weather timed out' : 'Weather unavailable'}</span>
@@ -2814,9 +3052,37 @@ window.closeForecastModal = () => {
   document.getElementById('forecast-modal').classList.remove('active');
 };
 
-function displayWeatherData(d) {
+function displayWeatherData(d, offlineSavedAt = null) {
   const container = document.getElementById('weather-display');
   const w = mapWeatherCode(d.weather_code);
+
+  let pressureHtml = '';
+  if (typeof d.pressure_msl === 'number' && !Number.isNaN(d.pressure_msl)) {
+    const hpa = Math.round(d.pressure_msl);
+    const trend = d.pressure_trend || 'steady';
+    const trendArrow = trend === 'rising' ? '↗ Rising' : trend === 'falling' ? '↘ Falling' : '→ Steady';
+    let biteCue = 'Steady pressure — consistent bite expected';
+    if (trend === 'falling') {
+      biteCue = 'Falling pressure — fish often feed hard ahead of a front';
+    } else if (trend === 'rising') {
+      biteCue = 'Rising pressure — brighter skies, try slower or deeper presentations';
+    } else if (hpa < 1002) {
+      biteCue = 'Low pressure — active predators, watch coastal wind & swell';
+    }
+    pressureHtml = `
+      <div class="pressure-strip pressure-${trend}">
+        <div class="pressure-top">
+          <span class="pressure-label">🧭 Pressure</span>
+          <span class="pressure-val"><strong>${hpa} hPa</strong> · ${trendArrow}</span>
+        </div>
+        <div class="pressure-cue">${biteCue}</div>
+      </div>`;
+  }
+
+  const offlineBadge = offlineSavedAt
+    ? `<div class="offline-snapshot-badge" style="margin-top:8px;">📡 Offline snapshot · saved ${formatOfflineAge(offlineSavedAt)}</div>`
+    : '';
+
   container.innerHTML = `
     <div class="weather-main fade-in">
       <div class="weather-temp-section">
@@ -2838,6 +3104,8 @@ function displayWeatherData(d) {
         <span class="weather-value">${d.relative_humidity_2m}%</span>
       </div>
     </div>
+    ${pressureHtml}
+    ${offlineBadge}
     <button class="btn btn-xs btn-outline" style="margin-top: 12px; width: 100%; border-radius: 8px; font-size: 0.75rem; padding: 6px 10px;" onclick="openForecastModal()">
       📅 View 7-Day Forecast
     </button>
@@ -2887,32 +3155,50 @@ async function fetchSwellData(station) {
   const container = document.getElementById('swell-display');
   if (!container) return;
 
-  container.innerHTML = '<div class="loading"><div class="loading-spinner"></div><span>Fetching swell data...</span></div>';
+  container.innerHTML = '<div class="loading"><div class="loading-spinner"></div><span>Fetching wave, swell &amp; sea temp...</span></div>';
 
   try {
-    const url = `https://marine-api.open-meteo.com/v1/marine?latitude=${station.lat}&longitude=${station.lon}` +
-      `&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height` +
-      `&length_unit=metric&timezone=auto&forecast_days=2`;
-
-    const res = await fetch(url);
+    const baseUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${station.lat}&longitude=${station.lon}`;
+    const primaryUrl = `${baseUrl}&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height,sea_surface_temperature&length_unit=metric&timezone=auto&forecast_days=2`;
+    let res = await fetch(primaryUrl);
+    if (!res.ok) {
+      // Fallback without sea_surface_temperature if a coordinate doesn't support it
+      const fallbackUrl = `${baseUrl}&hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,swell_wave_direction,wind_wave_height&length_unit=metric&timezone=auto&forecast_days=2`;
+      res = await fetch(fallbackUrl);
+    }
     if (!res.ok) throw new Error(`Marine API ${res.status}`);
     const data = await res.json();
 
     state.currentSwellData = data.hourly;
+    saveStationOfflineSnapshot(station.id, 'swell', data);
     displaySwellData(data);
     updateFishingConditions(station);
     renderBestFishingWindows(station);
   } catch (err) {
     console.warn(`Swell fetch failed for ${station.id}:`, err);
+    const cachedSwell = loadStationOfflineSnapshot(station.id, 'swell');
+    if (cachedSwell && cachedSwell.data && cachedSwell.data.hourly) {
+      state.currentSwellData = cachedSwell.data.hourly;
+      displaySwellData(cachedSwell.data, cachedSwell.savedAt);
+      updateFishingConditions(station);
+      renderBestFishingWindows(station);
+      return;
+    }
     container.innerHTML = `
       <div class="swell-unavailable">
         <span style="font-size:1.8rem;">🏔️</span>
-        <p style="color:var(--text-secondary); margin: 6px 0 0; font-size:0.85rem;">Marine swell data is only available for coastal locations.</p>
+        <p style="color:var(--text-secondary); margin: 6px 0 0; font-size:0.85rem;">Marine swell &amp; sea temperature data is only available for coastal locations.</p>
       </div>`;
   }
 }
 
-function displaySwellData(data) {
+function getLocalIsoHourKey(dateObj) {
+  const d = dateObj || new Date();
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}`;
+}
+
+function displaySwellData(data, offlineSavedAt = null) {
   const container = document.getElementById('swell-display');
   const hourly = data.hourly;
   if (!hourly || !hourly.time) {
@@ -2920,10 +3206,14 @@ function displaySwellData(data) {
     return;
   }
 
-  // Find current hour index
+  // Find current local hour index (Open-Meteo timezone=auto returns local wall-clock ISO strings)
   const now = new Date();
-  const nowIso = now.toISOString().slice(0, 13); // 'YYYY-MM-DDTHH'
-  let currentIdx = hourly.time.findIndex(t => t.startsWith(nowIso));
+  const localHourKey = getLocalIsoHourKey(now);
+  let currentIdx = hourly.time.findIndex(t => t.startsWith(localHourKey));
+  if (currentIdx === -1) {
+    const utcHourKey = now.toISOString().slice(0, 13);
+    currentIdx = hourly.time.findIndex(t => t.startsWith(utcHourKey));
+  }
   if (currentIdx === -1) currentIdx = 0;
 
   // Current readings
@@ -2934,6 +3224,53 @@ function displaySwellData(data) {
   const swellPer = hourly.swell_wave_period?.[currentIdx];
   const swellDir = hourly.swell_wave_direction?.[currentIdx];
   const windWave = hourly.wind_wave_height?.[currentIdx];
+
+  // Sea Surface Temperature (current + 24h trend + Irish species cue)
+  const sstSeries = Array.isArray(hourly.sea_surface_temperature) ? hourly.sea_surface_temperature : null;
+  let seaTemp = sstSeries ? sstSeries[currentIdx] : null;
+  if (seaTemp == null && sstSeries) {
+    const firstValid = sstSeries.find(v => typeof v === 'number' && !Number.isNaN(v));
+    if (firstValid !== undefined) seaTemp = firstValid;
+  }
+  let seaTempHtml = '';
+  if (typeof seaTemp === 'number' && !Number.isNaN(seaTemp)) {
+    const futureIdx = Math.min(hourly.time.length - 1, currentIdx + 24);
+    const futureTemp = sstSeries ? sstSeries[futureIdx] : null;
+    let trendLabel = '→ Steady (24h)';
+    if (typeof futureTemp === 'number' && !Number.isNaN(futureTemp)) {
+      const diff = futureTemp - seaTemp;
+      if (diff >= 0.3) trendLabel = `↗ Warming (+${diff.toFixed(1)}°C / 24h)`;
+      else if (diff <= -0.3) trendLabel = `↘ Cooling (${diff.toFixed(1)}°C / 24h)`;
+    }
+
+    let waterBand = 'cold';
+    let speciesCue = 'Cold winter water — prime for Cod, Whiting, Coalfish & Flounder';
+    if (seaTemp >= 15.5) {
+      waterBand = 'warm';
+      speciesCue = 'Peak summer warmth — Bass, Mackerel, Mullet, Garfish & Tope active';
+    } else if (seaTemp >= 12.5) {
+      waterBand = 'mild';
+      speciesCue = 'Mild coastal water — Bass, Mackerel, Wrasse, Ray & Smoothhound active';
+    } else if (seaTemp >= 9.0) {
+      waterBand = 'cool';
+      speciesCue = 'Cool transition water — Pollock, Coalfish, Dogfish & early Bass';
+    }
+
+    seaTempHtml = `
+      <div class="sea-temp-banner sea-temp-${waterBand}">
+        <div class="sea-temp-top">
+          <div class="sea-temp-left">
+            <span class="sea-temp-icon">🌡️</span>
+            <div>
+              <div class="sea-temp-label">Sea Surface Temp</div>
+              <div class="sea-temp-value">${seaTemp.toFixed(1)}°C</div>
+            </div>
+          </div>
+          <span class="sea-temp-trend">${trendLabel}</span>
+        </div>
+        <div class="sea-temp-cue">🐟 ${speciesCue}</div>
+      </div>`;
+  }
 
   // Safety rating based on wave height
   let safety, safetyClass, safetyIcon;
@@ -2997,6 +3334,8 @@ function displaySwellData(data) {
         </div>
       </div>
 
+      ${seaTempHtml}
+
       <div class="swell-stats-grid">
         <div class="swell-stat">
           <span class="swell-stat-label">Wave Height</span>
@@ -3037,6 +3376,7 @@ function displaySwellData(data) {
       <div style="margin-top:10px; font-size:0.78rem; color:var(--text-secondary); border-top:1px solid rgba(255,255,255,0.06); padding-top:8px;">
         💨 Wind Wave: <strong>${windWave.toFixed(2)}m</strong> &nbsp;·&nbsp; Data: Open-Meteo Marine
       </div>` : ''}
+      ${offlineSavedAt ? `<div class="offline-snapshot-badge" style="margin-top:8px;">📡 Offline snapshot · saved ${formatOfflineAge(offlineSavedAt)}</div>` : ''}
     </div>`;
 }
 
@@ -10082,6 +10422,90 @@ window.selectStationById = (stationId) => {
   selectStation(station);
 };
 
+function computeStationBestBiteToday(station, nowDate = new Date()) {
+  if (!station) return null;
+  const now = nowDate;
+
+  const evaluateDay = (dayOffset) => {
+    const baseDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, 12, 0, 0, 0);
+    let dawnHour = 7.0;
+    let duskHour = 17.5;
+    if (typeof SunCalc !== 'undefined' && SunCalc.getTimes) {
+      try {
+        const times = SunCalc.getTimes(baseDate, station.lat, station.lon);
+        if (times.sunrise && !isNaN(times.sunrise.getTime())) {
+          dawnHour = Math.max(4.5, Math.min(9.5, times.sunrise.getHours() + times.sunrise.getMinutes() / 60 + 0.5));
+        }
+        if (times.sunset && !isNaN(times.sunset.getTime())) {
+          duskHour = Math.max(15.0, Math.min(22.0, times.sunset.getHours() + times.sunset.getMinutes() / 60 - 0.5));
+        }
+      } catch (e) {}
+    }
+
+    const slots = [
+      { label: 'Dawn', icon: '🌅', hour: dawnHour, twilightBonus: 9 },
+      { label: 'Midday', icon: '☀️', hour: 12.5, twilightBonus: 2 },
+      { label: 'Dusk', icon: '🌇', hour: duskHour, twilightBonus: 10 }
+    ];
+
+    let best = null;
+    for (const slot of slots) {
+      const slotDate = new Date(
+        baseDate.getFullYear(),
+        baseDate.getMonth(),
+        baseDate.getDate(),
+        Math.floor(slot.hour),
+        Math.round((slot.hour % 1) * 60),
+        0,
+        0
+      );
+      // Skip slots that ended over an hour ago
+      if (slotDate.getTime() < now.getTime() - 60 * 60 * 1000) continue;
+
+      const tideNow = calculateTideLevel(slotDate, station);
+      const tideBefore = calculateTideLevel(new Date(slotDate.getTime() - 30 * 60 * 1000), station);
+      const tideAfter = calculateTideLevel(new Date(slotDate.getTime() + 30 * 60 * 1000), station);
+      const flowRate = Math.abs(tideAfter.level - tideBefore.level);
+      const isRising = tideAfter.level > tideBefore.level + 0.03;
+      const isFalling = tideBefore.level > tideAfter.level + 0.03;
+
+      let tideScore = 18;
+      let tideDir = '→ Slack';
+      if (isRising) {
+        tideScore = 30 + Math.min(12, flowRate * 16);
+        tideDir = '↑ Rising';
+      } else if (isFalling) {
+        tideScore = 26 + Math.min(10, flowRate * 14);
+        tideDir = '↓ Falling';
+      }
+
+      const moon = calculateMoonState(slotDate) || { age: 7 };
+      const distToSpring = Math.min(moon.age, 29.53059 - moon.age, Math.abs(moon.age - 14.76));
+      const lunarPts = 10 + 10 * (1 - Math.min(1, distToSpring / 7.38));
+      const solunarPts = Math.min(30, lunarPts + slot.twilightBonus);
+
+      // Neutral weather baseline (22/28) so marks compare fairly on tide + solunar timing
+      const score = Math.max(35, Math.min(96, Math.round(tideScore + solunarPts + 22)));
+      const timeLabel = slotDate.toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+      if (!best || score > best.score) {
+        best = {
+          dayLabel: dayOffset === 0 ? 'Today' : 'Tomorrow',
+          slotLabel: slot.label,
+          slotIcon: slot.icon,
+          timeLabel,
+          tideDir,
+          tideLevel: tideNow.level,
+          score
+        };
+      }
+    }
+    return best;
+  };
+
+  return evaluateDay(0) || evaluateDay(1);
+}
+
 function renderFavouriteStations() {
   const listEl = document.getElementById('favourites-list');
   const countEl = document.getElementById('favourites-count');
@@ -10101,9 +10525,10 @@ function renderFavouriteStations() {
   }
 
   const now = new Date();
-  listEl.innerHTML = favIds.map(id => {
+  const entries = [];
+  for (const id of favIds) {
     const station = CONFIG.stations.find(s => s.id === id);
-    if (!station) return '';
+    if (!station) continue;
 
     let levelStr = '';
     const liveData = state.tideData[station.id];
@@ -10121,15 +10546,52 @@ function renderFavouriteStations() {
       levelStr = `${calc.level.toFixed(1)}m ${arrow}`;
     }
 
+    const bestBite = computeStationBestBiteToday(station, now);
+    entries.push({ station, levelStr, bestBite });
+  }
+
+  // Pick the #1 highest-scoring Favourite Mark for the "Best Bite Today" spotlight
+  let topPick = null;
+  for (const entry of entries) {
+    if (entry.bestBite && (!topPick || entry.bestBite.score > topPick.bestBite.score)) {
+      topPick = entry;
+    }
+  }
+
+  let spotlightHtml = '';
+  if (topPick && topPick.bestBite) {
+    const b = topPick.bestBite;
+    const safeTopId = String(topPick.station.id).replace(/'/g, "\\'");
+    const tierClass = b.score >= 78 ? 'tier-prime' : b.score >= 64 ? 'tier-good' : 'tier-fair';
+    spotlightHtml = `
+      <button type="button" class="fav-best-bite-card ${tierClass}" onclick="selectStationById('${safeTopId}')" title="Tap to open ${topPick.station.name}">
+        <div class="fav-best-bite-top">
+          <span class="fav-best-bite-eyebrow">🔥 Best Bite ${b.dayLabel}</span>
+          <span class="fav-best-bite-score">${b.score}%</span>
+        </div>
+        <div class="fav-best-bite-main">
+          <span class="fav-best-bite-station">${topPick.station.country === 'UK' ? '🇬🇧' : '🇮🇪'} ${topPick.station.name}</span>
+          <span class="fav-best-bite-window">${b.slotIcon} ${b.slotLabel} ${b.timeLabel} · ${b.tideDir}</span>
+        </div>
+      </button>`;
+  }
+
+  const chipsHtml = entries.map(({ station, levelStr, bestBite }) => {
     const isActive = state.selectedStation && state.selectedStation.id === station.id;
     const flag = station.country === 'UK' ? '🇬🇧' : '🇮🇪';
     const safeId = String(station.id).replace(/'/g, "\\'");
+    const biteSubHtml = bestBite
+      ? `<span class="fav-chip-bite">${bestBite.slotIcon} ${bestBite.timeLabel} · ${bestBite.score}%</span>`
+      : '';
 
     return `
       <div class="fav-station-chip ${isActive ? 'active' : ''}" onclick="selectStationById('${safeId}')">
         <div class="fav-chip-main">
           <span class="fav-chip-flag">${flag}</span>
-          <span class="fav-chip-name">${station.name}</span>
+          <div class="fav-chip-text">
+            <span class="fav-chip-name">${station.name}</span>
+            ${biteSubHtml}
+          </div>
         </div>
         <div class="fav-chip-right">
           <span class="fav-chip-level">${levelStr}</span>
@@ -10137,6 +10599,8 @@ function renderFavouriteStations() {
         </div>
       </div>`;
   }).join('');
+
+  listEl.innerHTML = spotlightHtml + chipsHtml;
 }
 
 // ============================================
@@ -10268,17 +10732,27 @@ function renderBestFishingWindows(station) {
           else if (w > 22) weatherPts = Math.max(6, weatherPts - 4);
         }
 
-        // Hourly swell match (when within marine 48h horizon)
+        // Hourly swell & sea surface temp match (when within marine 48h horizon)
         let swellTag = '';
+        let seaTempTag = '';
         if (state.currentSwellData && Array.isArray(state.currentSwellData.time)) {
-          const isoHour = slotDate.toISOString().slice(0, 13);
-          const sIdx = state.currentSwellData.time.findIndex(t => t.startsWith(isoHour));
-          if (sIdx !== -1 && state.currentSwellData.wave_height[sIdx] != null) {
-            const wh = state.currentSwellData.wave_height[sIdx];
-            swellTag = `🌊 ${wh.toFixed(1)}m`;
-            if (wh < 1.0) weatherPts = Math.min(28, weatherPts + 2);
-            else if (wh > 2.2) weatherPts = Math.max(2, weatherPts - 10);
-            else if (wh > 1.5) weatherPts = Math.max(6, weatherPts - 4);
+          const localHour = typeof getLocalIsoHourKey === 'function' ? getLocalIsoHourKey(slotDate) : slotDate.toISOString().slice(0, 13);
+          let sIdx = state.currentSwellData.time.findIndex(t => t.startsWith(localHour));
+          if (sIdx === -1) {
+            const utcHour = slotDate.toISOString().slice(0, 13);
+            sIdx = state.currentSwellData.time.findIndex(t => t.startsWith(utcHour));
+          }
+          if (sIdx !== -1) {
+            if (state.currentSwellData.wave_height && state.currentSwellData.wave_height[sIdx] != null) {
+              const wh = state.currentSwellData.wave_height[sIdx];
+              swellTag = `🌊 ${wh.toFixed(1)}m`;
+              if (wh < 1.0) weatherPts = Math.min(28, weatherPts + 2);
+              else if (wh > 2.2) weatherPts = Math.max(2, weatherPts - 10);
+              else if (wh > 1.5) weatherPts = Math.max(6, weatherPts - 4);
+            }
+            if (Array.isArray(state.currentSwellData.sea_surface_temperature) && typeof state.currentSwellData.sea_surface_temperature[sIdx] === 'number') {
+              seaTempTag = `🌡️ ${state.currentSwellData.sea_surface_temperature[sIdx].toFixed(1)}°C sea`;
+            }
           }
         }
 
@@ -10299,6 +10773,7 @@ function renderBestFishingWindows(station) {
           score: totalScore,
           tideTag,
           swellTag,
+          seaTempTag,
           weatherTag: weatherInfo
             ? `${weatherInfo.icon} ${maxTemp !== null ? maxTemp + '°C' : weatherInfo.description}`
             : (daily ? '🌊 Tide & Solunar' : '🌤️ Checking weather'),
@@ -10348,6 +10823,7 @@ function renderBestFishingWindows(station) {
                 <span class="bw-tag">${w.tideTag}</span>
                 <span class="bw-tag">${w.weatherTag}</span>
                 ${w.swellTag ? `<span class="bw-tag">${w.swellTag}</span>` : ''}
+                ${w.seaTempTag ? `<span class="bw-tag">${w.seaTempTag}</span>` : ''}
                 <span class="bw-tag">${w.moonTag}</span>
               </div>
             </button>`;

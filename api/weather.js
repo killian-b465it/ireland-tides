@@ -42,6 +42,19 @@ export default async function handler(req, res) {
         const cur = wttr.current_condition[0];
         const days = wttr.weather;
 
+        const currentPressure = cur.pressure ? parseFloat(cur.pressure) : null;
+        let pressureTrend = 'steady';
+        try {
+            const hourly = days?.[0]?.hourly || [];
+            const futureSlot = hourly[Math.min(hourly.length - 1, 5)];
+            const futureP = futureSlot && futureSlot.pressure ? parseFloat(futureSlot.pressure) : null;
+            if (currentPressure != null && futureP != null && !Number.isNaN(currentPressure) && !Number.isNaN(futureP)) {
+                const diff = futureP - currentPressure;
+                if (diff >= 1.5) pressureTrend = 'rising';
+                else if (diff <= -1.5) pressureTrend = 'falling';
+            }
+        } catch (e) {}
+
         const data = {
             current: {
                 temperature_2m:       parseFloat(cur.temp_C),
@@ -49,7 +62,9 @@ export default async function handler(req, res) {
                 weather_code:         mapCode(cur.weatherCode),
                 wind_speed_10m:       parseFloat(cur.windspeedKmph),
                 wind_direction_10m:   parseFloat(cur.winddirDegree),
-                relative_humidity_2m: parseFloat(cur.humidity)
+                relative_humidity_2m: parseFloat(cur.humidity),
+                pressure_msl:         currentPressure,
+                pressure_trend:       pressureTrend
             },
             daily: {
                 time:               days.map(d => d.date),

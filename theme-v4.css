@@ -2160,3 +2160,531 @@ html[data-theme="light"] #ifh-app-toast[data-type="error"] {
     border-color: #ef4444;
     color: #991b1b;
 }
+
+/* ============================================================
+   v4.5.0 — Sea Surface Temperature Banner & Favourite Marks Best Bite Today
+   ============================================================ */
+.sea-temp-banner {
+    margin: 10px 0;
+    padding: 11px 13px;
+    border-radius: 12px;
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.12), rgba(6, 182, 212, 0.05));
+}
+
+.sea-temp-banner.sea-temp-warm {
+    border-color: rgba(245, 158, 11, 0.38);
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.13), rgba(239, 68, 68, 0.05));
+}
+
+.sea-temp-banner.sea-temp-mild {
+    border-color: rgba(16, 185, 129, 0.36);
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(14, 165, 233, 0.05));
+}
+
+.sea-temp-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.sea-temp-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.sea-temp-icon {
+    font-size: 1.45rem;
+    line-height: 1;
+}
+
+.sea-temp-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+}
+
+.sea-temp-value {
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: var(--accent-primary);
+    font-family: 'JetBrains Mono', monospace;
+    line-height: 1.2;
+}
+
+.sea-temp-trend {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-glass);
+    border-radius: 999px;
+    padding: 3px 9px;
+}
+
+.sea-temp-cue {
+    margin-top: 7px;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    color: var(--text-secondary);
+}
+
+html[data-theme="light"] .sea-temp-banner {
+    background: linear-gradient(135deg, #f0f9ff, #ecfeff);
+    border-color: #7dd3fc;
+}
+
+html[data-theme="light"] .sea-temp-banner.sea-temp-warm {
+    background: linear-gradient(135deg, #fffbeb, #fef2f2);
+    border-color: #fcd34d;
+}
+
+html[data-theme="light"] .sea-temp-banner.sea-temp-mild {
+    background: linear-gradient(135deg, #ecfdf5, #f0f9ff);
+    border-color: #6ee7b7;
+}
+
+html[data-theme="light"] .sea-temp-trend {
+    background: rgba(15, 23, 42, 0.05);
+}
+
+/* Favourite Marks — Best Bite Today Spotlight & Chip Subline */
+.fav-best-bite-card {
+    width: 100%;
+    text-align: left;
+    cursor: pointer;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    border-radius: 12px;
+    border: 1px solid rgba(16, 185, 129, 0.42);
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(14, 165, 233, 0.09));
+    color: var(--text-main);
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-family: inherit;
+}
+
+.fav-best-bite-card.tier-good {
+    border-color: rgba(56, 189, 248, 0.42);
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(14, 165, 233, 0.06));
+}
+
+.fav-best-bite-card.tier-fair {
+    border-color: rgba(245, 158, 11, 0.4);
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(14, 165, 233, 0.05));
+}
+
+.fav-best-bite-card:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px rgba(14, 165, 233, 0.18);
+}
+
+.fav-best-bite-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.fav-best-bite-eyebrow {
+    font-size: 0.7rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--accent-success);
+}
+
+.fav-best-bite-card.tier-good .fav-best-bite-eyebrow {
+    color: var(--accent-primary);
+}
+
+.fav-best-bite-card.tier-fair .fav-best-bite-eyebrow {
+    color: var(--accent-warning);
+}
+
+.fav-best-bite-score {
+    font-size: 0.74rem;
+    font-weight: 800;
+    font-family: 'JetBrains Mono', monospace;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.22);
+    color: #6ee7b7;
+}
+
+.fav-best-bite-card.tier-good .fav-best-bite-score {
+    background: rgba(56, 189, 248, 0.2);
+    color: #7dd3fc;
+}
+
+.fav-best-bite-card.tier-fair .fav-best-bite-score {
+    background: rgba(245, 158, 11, 0.2);
+    color: #fcd34d;
+}
+
+.fav-best-bite-main {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.fav-best-bite-station {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.fav-best-bite-window {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.fav-chip-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.fav-chip-bite {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    font-family: 'JetBrains Mono', monospace;
+    margin-top: 1px;
+}
+
+html[data-theme="light"] .fav-best-bite-card {
+    background: linear-gradient(135deg, #ecfdf5, #f0f9ff);
+    border-color: #34d399;
+}
+
+html[data-theme="light"] .fav-best-bite-card.tier-good {
+    background: linear-gradient(135deg, #f0f9ff, #eff6ff);
+    border-color: #38bdf8;
+}
+
+html[data-theme="light"] .fav-best-bite-card.tier-fair {
+    background: linear-gradient(135deg, #fffbeb, #f0f9ff);
+    border-color: #fbbf24;
+}
+
+html[data-theme="light"] .fav-best-bite-score {
+    background: #d1fae5;
+    color: #065f46;
+}
+
+html[data-theme="light"] .fav-best-bite-card.tier-good .fav-best-bite-score {
+    background: #e0f2fe;
+    color: #075985;
+}
+
+html[data-theme="light"] .fav-best-bite-card.tier-fair .fav-best-bite-score {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+/* ============================================================
+   v4.5.0 — Met Eireann Warnings, Barometric Pressure, Tide Countdown & Offline Badge
+   ============================================================ */
+.met-warnings-banner {
+    max-width: 1400px;
+    margin: 0 auto 12px;
+    padding: 0 16px;
+}
+
+.met-warnings-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    cursor: pointer;
+    border: 1px solid rgba(245, 158, 11, 0.55);
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(245, 158, 11, 0.08));
+    color: var(--text-main);
+    transition: filter 0.18s ease;
+}
+
+.met-warnings-header:hover {
+    filter: brightness(1.06);
+}
+
+.met-banner-orange .met-warnings-header {
+    border-color: rgba(249, 115, 22, 0.65);
+    background: linear-gradient(135deg, rgba(249, 115, 22, 0.22), rgba(249, 115, 22, 0.09));
+}
+
+.met-banner-red .met-warnings-header {
+    border-color: rgba(239, 68, 68, 0.72);
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.24), rgba(239, 68, 68, 0.1));
+}
+
+.met-warnings-summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.met-warn-badge {
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #f59e0b;
+    color: #071321;
+    flex-shrink: 0;
+}
+
+.met-banner-orange .met-warn-badge {
+    background: #f97316;
+    color: #fff;
+}
+
+.met-banner-red .met-warn-badge {
+    background: #ef4444;
+    color: #fff;
+}
+
+.met-warn-title {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.met-warn-toggle {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.met-warnings-details {
+    margin-top: 8px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--bg-card-elevated);
+    border: 1px solid var(--border-glass);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.met-warn-item {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border-left: 3px solid #f59e0b;
+}
+
+.met-warn-item.met-warn-orange { border-left-color: #f97316; }
+.met-warn-item.met-warn-red { border-left-color: #ef4444; }
+
+.met-warn-headline {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 0.86rem;
+    color: var(--text-main);
+}
+
+.met-warn-pill {
+    font-size: 0.65rem;
+    font-weight: 800;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.2);
+    color: #fcd34d;
+}
+
+.met-pill-orange { background: rgba(249, 115, 22, 0.22); color: #fdba74; }
+.met-pill-red { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+
+.met-warn-exp {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    margin-left: auto;
+}
+
+.met-warn-desc {
+    margin: 6px 0 0;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+.met-warn-regions {
+    margin-top: 5px;
+    font-size: 0.74rem;
+    color: var(--text-muted);
+}
+
+.met-warn-source {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    border-top: 1px solid var(--border-glass);
+    padding-top: 8px;
+}
+
+html[data-theme="light"] .met-warnings-header {
+    background: #fffbeb;
+    border-color: #f59e0b;
+}
+html[data-theme="light"] .met-banner-orange .met-warnings-header {
+    background: #fff7ed;
+    border-color: #f97316;
+}
+html[data-theme="light"] .met-banner-red .met-warnings-header {
+    background: #fef2f2;
+    border-color: #ef4444;
+}
+html[data-theme="light"] .met-warn-pill { background: #fef3c7; color: #92400e; }
+html[data-theme="light"] .met-pill-orange { background: #ffedd5; color: #9a3412; }
+html[data-theme="light"] .met-pill-red { background: #fee2e2; color: #991b1b; }
+
+/* Barometric Pressure Strip */
+.pressure-strip {
+    margin-top: 10px;
+    padding: 9px 11px;
+    border-radius: 10px;
+    background: rgba(56, 189, 248, 0.08);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+}
+
+.pressure-strip.pressure-falling {
+    background: rgba(16, 185, 129, 0.1);
+    border-color: rgba(16, 185, 129, 0.34);
+}
+
+.pressure-strip.pressure-rising {
+    background: rgba(245, 158, 11, 0.08);
+    border-color: rgba(245, 158, 11, 0.28);
+}
+
+.pressure-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.8rem;
+}
+
+.pressure-label {
+    color: var(--text-muted);
+    font-weight: 600;
+}
+
+.pressure-val {
+    color: var(--text-main);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78rem;
+}
+
+.pressure-cue {
+    margin-top: 4px;
+    font-size: 0.74rem;
+    line-height: 1.38;
+    color: var(--text-secondary);
+}
+
+html[data-theme="light"] .pressure-strip {
+    background: #f0f9ff;
+    border-color: #bae6fd;
+}
+html[data-theme="light"] .pressure-strip.pressure-falling {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+}
+html[data-theme="light"] .pressure-strip.pressure-rising {
+    background: #fffbeb;
+    border-color: #fde68a;
+}
+
+/* Next Tide Countdown & Spring / Neap Cycle */
+.tide-meta-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.tide-countdown-pill {
+    font-size: 0.76rem;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    color: var(--text-main);
+}
+
+.tide-cycle-badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border-glass);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-secondary);
+}
+
+.tide-cycle-badge.tide-cycle-spring {
+    background: rgba(16, 185, 129, 0.14);
+    border-color: rgba(16, 185, 129, 0.36);
+    color: #6ee7b7;
+}
+
+.tide-cycle-badge.tide-cycle-neap {
+    background: rgba(245, 158, 11, 0.12);
+    border-color: rgba(245, 158, 11, 0.32);
+    color: #fcd34d;
+}
+
+html[data-theme="light"] .tide-countdown-pill {
+    background: #e0f2fe;
+    border-color: #7dd3fc;
+    color: #0c4a6e;
+}
+html[data-theme="light"] .tide-cycle-badge.tide-cycle-spring {
+    background: #d1fae5;
+    border-color: #6ee7b7;
+    color: #065f46;
+}
+html[data-theme="light"] .tide-cycle-badge.tide-cycle-neap {
+    background: #fef3c7;
+    border-color: #fcd34d;
+    color: #92400e;
+}
+
+/* Offline Snapshot Badge */
+.offline-snapshot-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.38);
+    color: #fde68a;
+}
+
+html[data-theme="light"] .offline-snapshot-badge {
+    background: #fef3c7;
+    border-color: #f59e0b;
+    color: #92400e;
+}

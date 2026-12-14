@@ -104,8 +104,9 @@ app.post('/send-broadcast-email', async (req, res) => {
     }
 });
 
-// Live UK & Ireland Fishing News Aggregator
+// Live UK & Ireland Fishing News Aggregator & Met Eireann Warnings
 app.get('/api/news', require('./api/news'));
+app.get('/api/warnings', require('./api/warnings'));
 
 // Self-service Email Verification & Password Reset Senders
 app.post('/api/send-verification-email', require('./api/send-verification-email'));
@@ -151,6 +152,18 @@ app.get('/api/weather', async (req, res) => {
 
         const cur = wttr.current_condition[0];
         const days = wttr.weather; // up to 3 days from wttr.in
+        const currentPressure = cur.pressure ? parseFloat(cur.pressure) : null;
+        let pressureTrend = 'steady';
+        try {
+            const hourly = days?.[0]?.hourly || [];
+            const futureSlot = hourly[Math.min(hourly.length - 1, 5)];
+            const futureP = futureSlot && futureSlot.pressure ? parseFloat(futureSlot.pressure) : null;
+            if (currentPressure != null && futureP != null && !Number.isNaN(currentPressure) && !Number.isNaN(futureP)) {
+                const diff = futureP - currentPressure;
+                if (diff >= 1.5) pressureTrend = 'rising';
+                else if (diff <= -1.5) pressureTrend = 'falling';
+            }
+        } catch (e) {}
 
         // Build Open-Meteo–compatible response
         const data = {
@@ -160,7 +173,9 @@ app.get('/api/weather', async (req, res) => {
                 weather_code:         mapCode(cur.weatherCode),
                 wind_speed_10m:       parseFloat(cur.windspeedKmph),
                 wind_direction_10m:   parseFloat(cur.winddirDegree),
-                relative_humidity_2m: parseFloat(cur.humidity)
+                relative_humidity_2m: parseFloat(cur.humidity),
+                pressure_msl:         currentPressure,
+                pressure_trend:       pressureTrend
             },
             daily: {
                 time:               days.map(d => d.date),
