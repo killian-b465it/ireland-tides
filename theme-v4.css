@@ -759,8 +759,29 @@ html[data-theme="light"] #profile-verify-banner {
     border-color: #f59e0b !important;
 }
 
-html[data-theme="light"] #profile-verify-banner > div {
+html[data-theme="light"] #profile-verify-banner > div:not(#profile-verify-status) {
     color: #92400e !important;
+}
+
+html[data-theme="light"] #profile-verify-status[data-status="success"],
+html[data-theme="light"] #verify-action-status[data-status="success"] {
+    background: #ecfdf5 !important;
+    border-color: #10b981 !important;
+    color: #065f46 !important;
+}
+
+html[data-theme="light"] #profile-verify-status[data-status="error"],
+html[data-theme="light"] #verify-action-status[data-status="error"] {
+    background: #fef2f2 !important;
+    border-color: #ef4444 !important;
+    color: #991b1b !important;
+}
+
+html[data-theme="light"] #profile-verify-status[data-status="info"],
+html[data-theme="light"] #verify-action-status[data-status="info"] {
+    background: #eff6ff !important;
+    border-color: #3b82f6 !important;
+    color: #1e40af !important;
 }
 
 html[data-theme="light"] .marketplace-subbar,
@@ -2078,4 +2099,64 @@ html[data-theme="light"] .partner-logo-preview-wrap {
     background: rgba(16, 185, 129, 0.16);
     border-color: rgba(16, 185, 129, 0.45);
     color: var(--accent-success);
+}
+
+/* ============================================================
+   In-App Toast Notification (replaces blocked native alert() on Android WebViews)
+   ============================================================ */
+#ifh-app-toast {
+    position: fixed;
+    left: 50%;
+    bottom: max(22px, env(safe-area-inset-bottom, 22px));
+    transform: translateX(-50%) translateY(20px);
+    max-width: min(92vw, 480px);
+    padding: 12px 16px;
+    border-radius: 12px;
+    font-size: 0.88rem;
+    font-weight: 500;
+    line-height: 1.45;
+    color: #e2e8f0;
+    background: rgba(13, 27, 42, 0.96);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    z-index: 10050;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease, transform 0.22s ease;
+    text-align: center;
+}
+
+#ifh-app-toast.visible {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+    pointer-events: auto;
+}
+
+#ifh-app-toast[data-type="success"] {
+    border-color: rgba(16, 185, 129, 0.65);
+    color: #a7f3d0;
+}
+
+#ifh-app-toast[data-type="error"] {
+    border-color: rgba(239, 68, 68, 0.65);
+    color: #fecaca;
+}
+
+html[data-theme="light"] #ifh-app-toast {
+    background: rgba(255, 255, 255, 0.97);
+    color: #0f172a;
+    border-color: #3b82f6;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+}
+
+html[data-theme="light"] #ifh-app-toast[data-type="success"] {
+    border-color: #10b981;
+    color: #065f46;
+}
+
+html[data-theme="light"] #ifh-app-toast[data-type="error"] {
+    border-color: #ef4444;
+    color: #991b1b;
 }

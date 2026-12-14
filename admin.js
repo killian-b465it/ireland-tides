@@ -309,26 +309,33 @@ window.adminSyncVerifiedUsers = async (silent = false) => {
   }
 };
 
-function loadAdminDashboard() {
+async function loadAdminDashboard() {
   if (!isStaff()) return;
 
   applyDashboardRoleUI();
   loadStationInsights();
 
-  // Render cached users immediately if available, then refresh live from Firebase
-  if (Array.isArray(state.allUsers) && state.allUsers.length > 0) {
-    loadUsersTable();
+  // Wait for Firebase Auth restoration before querying auth-gated RTDB nodes (/users, audit log, tickets)
+  // so the dashboard never flashes a stale localStorage cache or hits PERMISSION_DENIED on cold load.
+  const badge = document.getElementById('total-users-badge');
+  if (badge && (!Array.isArray(state.allUsers) || state.allUsers.length === 0)) {
+    badge.textContent = 'Syncing users...';
+  }
+  if (typeof window.waitForFirebaseAuthUser === 'function') {
+    await window.waitForFirebaseAuthUser(3000);
   }
 
-  // Load users from Firebase for the staff table
+  // Load fresh live users from Firebase for the staff table
   loadUsersFromFirebase((users) => {
-    state.allUsers = users;
-    if (isAdmin()) {
-      // Auto-cleanup old deactivated users (admin only)
-      cleanupDeactivatedUsers();
+    if (Array.isArray(users) && users.length > 0) {
+      state.allUsers = users;
+      if (isAdmin()) {
+        // Auto-cleanup old deactivated users (admin only)
+        cleanupDeactivatedUsers();
+      }
+      saveAllUsersCache(state.allUsers);
     }
     loadUsersTable();
-    saveAllUsersCache(state.allUsers);
   });
 
   // Automatically reconcile any newly-verified Firebase Auth accounts in the background

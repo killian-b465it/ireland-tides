@@ -172,6 +172,113 @@ async function lookupUserByIdToken(idToken) {
 }
 
 /**
+ * Generates an official Firebase Authentication email verification link using
+ * the Identity Toolkit REST API (`accounts:sendOobCode` with `returnOobLink: true`).
+ * Automatically retries without `continueUrl` if Firebase rejects the continue domain.
+ */
+async function generateEmailVerificationLink(email, continueUrl = 'https://irishfishinghub.com/') {
+  const sa = loadServiceAccount();
+  const token = await getAccessToken();
+  const url = `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/accounts:sendOobCode`;
+
+  const requestOobLink = async (includeContinueUrl) => {
+    const payload = {
+      requestType: 'VERIFY_EMAIL',
+      email: String(email || '').trim().toLowerCase(),
+      returnOobLink: true
+    };
+    if (includeContinueUrl && continueUrl) {
+      payload.continueUrl = continueUrl;
+      payload.canHandleCodeInApp = false;
+    }
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
+  };
+
+  let attempt = await requestOobLink(Boolean(continueUrl));
+  if (!attempt.ok && continueUrl) {
+    const errMsg = String(attempt.data?.error?.message || '');
+    if (
+      errMsg.includes('UNAUTHORIZED_DOMAIN') ||
+      errMsg.includes('INVALID_CONTINUE_URI') ||
+      errMsg.includes('MISSING_CONTINUE_URI')
+    ) {
+      attempt = await requestOobLink(false);
+    }
+  }
+
+  if (!attempt.ok || !attempt.data || !attempt.data.oobLink) {
+    const msg = attempt.data?.error?.message || `HTTP ${attempt.status}`;
+    throw new Error(`Could not generate verification link: ${msg}`);
+  }
+
+  return attempt.data.oobLink;
+}
+
+/**
+ * Generates an official Firebase Authentication password reset link using
+ * the Identity Toolkit REST API (`accounts:sendOobCode` with `returnOobLink: true`).
+ */
+async function generatePasswordResetLink(email, continueUrl = 'https://irishfishinghub.com/') {
+  const sa = loadServiceAccount();
+  const token = await getAccessToken();
+  const url = `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/accounts:sendOobCode`;
+
+  const requestOobLink = async (includeContinueUrl) => {
+    const payload = {
+      requestType: 'PASSWORD_RESET',
+      email: String(email || '').trim().toLowerCase(),
+      returnOobLink: true
+    };
+    if (includeContinueUrl && continueUrl) {
+      payload.continueUrl = continueUrl;
+      payload.canHandleCodeInApp = false;
+    }
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
+  };
+
+  let attempt = await requestOobLink(Boolean(continueUrl));
+  if (!attempt.ok && continueUrl) {
+    const errMsg = String(attempt.data?.error?.message || '');
+    if (
+      errMsg.includes('UNAUTHORIZED_DOMAIN') ||
+      errMsg.includes('INVALID_CONTINUE_URI') ||
+      errMsg.includes('MISSING_CONTINUE_URI')
+    ) {
+      attempt = await requestOobLink(false);
+    }
+  }
+
+  if (!attempt.ok || !attempt.data || !attempt.data.oobLink) {
+    const rawMsg = String(attempt.data?.error?.message || `HTTP ${attempt.status}`);
+    const err = new Error(`Could not generate password reset link: ${rawMsg}`);
+    if (rawMsg.includes('EMAIL_NOT_FOUND')) {
+      err.code = 'EMAIL_NOT_FOUND';
+    }
+    throw err;
+  }
+
+  return attempt.data.oobLink;
+}
+
+/**
  * Verifies the caller has a valid Firebase Auth ID token belonging to an Admin account.
  * Returns { ok: true, uid, email } or { ok: false, status, error }.
  */
@@ -224,5 +331,8 @@ module.exports = {
   rtdbGet,
   rtdbPatchRoot,
   listAllAuthUsers,
+  lookupUserByIdToken,
+  generateEmailVerificationLink,
+  generatePasswordResetLink,
   verifyAdminRequest
 };

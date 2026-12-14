@@ -848,7 +848,7 @@ window.ensureAdminModuleLoaded = () => {
   if (_adminModulePromise) return _adminModulePromise;
   _adminModulePromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'admin.js?v=4.4.2';
+    script.src = 'admin.js?v=4.4.3';
     script.onload = () => resolve();
     script.onerror = (err) => {
       _adminModulePromise = null;
@@ -2524,14 +2524,15 @@ function displayCalculatedTides(station) {
 async function fetchWeatherData(station) {
   const container = document.getElementById('weather-display');
 
-  // Determine proxy URL: use server-side proxy when running locally or on Vercel
-  // Falls back to direct calls on static/mobile/Capacitor hosts
-  const isLocalOrVercel = window.location.hostname === 'localhost' ||
+  // Determine proxy URL: use server-side proxy on web & Capacitor native builds
+  const apiBase = typeof getAppApiBase === 'function' ? getAppApiBase() : '';
+  const isLocalOrVercel = Boolean(apiBase) ||
+    window.location.hostname === 'localhost' ||
     window.location.hostname === '127.0.0.1' ||
     window.location.hostname.includes('vercel.app') ||
     window.location.hostname.includes('irishfishinghub.com');
 
-  const proxyUrl = `/api/weather?lat=${station.lat}&lon=${station.lon}`;
+  const proxyUrl = `${apiBase}/api/weather?lat=${station.lat}&lon=${station.lon}`;
   const directWttrUrl = `https://wttr.in/${station.lat},${station.lon}?format=j1`;
   const directMeteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${station.lat}&longitude=${station.lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto`;
 
@@ -5254,17 +5255,237 @@ function showAuthStatusBanner(message, type = 'info') {
   banner.style.display = 'block';
 }
 
-async function sendVerificationEmailSafe(fbUser) {
-  if (!fbUser || typeof fbUser.sendEmailVerification !== 'function') return false;
+function getAppApiBase() {
+  const host = window.location.hostname || '';
+  const proto = window.location.protocol || '';
+  if (proto === 'capacitor:' || proto === 'file:' || (host === 'localhost' && window.Capacitor)) {
+    return 'https://irishfishinghub.com';
+  }
+  return '';
+}
+
+async function waitForFirebaseAuthUser(timeoutMs = 2500) {
+  if (!firebaseAuth) return null;
+  if (firebaseAuth.currentUser) return firebaseAuth.currentUser;
+
+  if (!window._fbAuthInitialStateResolved && typeof firebaseAuth.onAuthStateChanged === 'function') {
+    await new Promise((resolve) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) { settled = true; resolve(); }
+      }, timeoutMs);
+      const unsub = firebaseAuth.onAuthStateChanged(() => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          if (typeof unsub === 'function') unsub();
+          resolve();
+        }
+      });
+    });
+    if (firebaseAuth.currentUser) return firebaseAuth.currentUser;
+  }
+
+  // Try silent sign-in for legacy localStorage sessions that still carry a saved password
+  if (state.user && state.user.email && state.user.password && typeof firebaseAuth.signInWithEmailAndPassword === 'function') {
+    try {
+      const cred = await firebaseAuth.signInWithEmailAndPassword(
+        String(state.user.email).trim().toLowerCase(),
+        state.user.password
+      );
+      if (cred && cred.user) {
+        state.user.authUid = cred.user.uid;
+        state.user.emailVerified = Boolean(cred.user.emailVerified || state.user.emailVerified);
+        if (cred.user.emailVerified) state.user.requiresEmailVerification = false;
+        delete state.user.password;
+        saveLocalUserSession();
+        syncUserToFirebase(state.user).catch(() => {});
+        return cred.user;
+      }
+    } catch (err) {
+      console.warn('[Auth] Silent legacy session upgrade failed:', err.code || err.message);
+    }
+  }
+
+  return firebaseAuth.currentUser || null;
+}
+window.waitForFirebaseAuthUser = waitForFirebaseAuthUser;
+
+let _appToastTimer = null;
+window.showAppToast = (message, type = 'info', durationMs = 4500) => {
+  if (!message) return;
+  let toast = document.getElementById('ifh-app-toast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'ifh-app-toast';
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
+    document.body.appendChild(toast);
+  }
+  toast.setAttribute('data-type', type);
+  toast.textContent = message;
+  toast.classList.add('visible');
+  if (_appToastTimer) clearTimeout(_appToastTimer);
+  _appToastTimer = setTimeout(() => {
+    toast.classList.remove('visible');
+  }, durationMs);
+};
+
+function detectEmailTypo(email) {
+  const clean = String(email || '').trim().toLowerCase();
+  const parts = clean.split('@');
+  if (parts.length !== 2) return null;
+  const [localPart, domain] = parts;
+
+  const domainMap = {
+    'ail.com': 'gmail.com',
+    'gmai.com': 'gmail.com',
+    'gmial.com': 'gmail.com',
+    'gamil.com': 'gmail.com',
+    'gnail.com': 'gmail.com',
+    'gmaill.com': 'gmail.com',
+    'gmail.co': 'gmail.com',
+    'gmail.con': 'gmail.com',
+    'gmail.comc': 'gmail.com',
+    'gmail.xom': 'gmail.com',
+    'gmail.cmo': 'gmail.com',
+    'gmail.ocm': 'gmail.com',
+    'gmail.vom': 'gmail.com',
+    'gmail.coom': 'gmail.com',
+    'hotmial.com': 'hotmail.com',
+    'hotmal.com': 'hotmail.com',
+    'hotmail.con': 'hotmail.com',
+    'outlok.com': 'outlook.com',
+    'outllok.com': 'outlook.com',
+    'outlook.con': 'outlook.com',
+    'yaho.com': 'yahoo.com',
+    'yahooo.com': 'yahoo.com',
+    'yahoo.con': 'yahoo.com',
+    'iclod.com': 'icloud.com',
+    'icoud.com': 'icloud.com',
+    'icloud.con': 'icloud.com'
+  };
+
+  if (domainMap[domain]) {
+    return `${localPart}@${domainMap[domain]}`;
+  }
+
+  const tldFixes = {
+    '.con': '.com',
+    '.xom': '.com',
+    '.comc': '.com',
+    '.cmo': '.com',
+    '.ocm': '.com',
+    '.vom': '.com',
+    '.coom': '.com'
+  };
+  for (const [badTld, goodTld] of Object.entries(tldFixes)) {
+    if (domain.endsWith(badTld)) {
+      return `${localPart}@${domain.slice(0, -badTld.length)}${goodTld}`;
+    }
+  }
+  return null;
+}
+
+async function sendPasswordResetEmailSafe(emailLower) {
+  // 1. Primary path: server-side official Firebase reset link delivered via Gmail SMTP (irishfishinghub@gmail.com)
+  if (typeof fetch === 'function') {
+    try {
+      const res = await fetch(`${getAppApiBase()}/api/send-password-reset`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: emailLower })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data && data.ok) {
+        return { sent: true, provider: data.provider || 'smtp' };
+      }
+      if (res.status === 429 || data.code === 'rate_limited') {
+        const rateErr = new Error(data.error || 'Too many reset attempts. Please wait a minute and try again.');
+        rateErr.code = 'auth/too-many-requests';
+        throw rateErr;
+      }
+      console.warn('[Auth] Server password reset unavailable, falling back to Firebase Auth email:', res.status, data.error || data.code || '');
+    } catch (apiErr) {
+      if (apiErr && apiErr.code === 'auth/too-many-requests') {
+        throw apiErr;
+      }
+      console.warn('[Auth] Server password reset failed, falling back to Firebase Auth:', apiErr && (apiErr.message || apiErr));
+    }
+  }
+
+  // 2. Fallback path: Firebase Auth client email
+  if (!firebaseAuth || typeof firebaseAuth.sendPasswordResetEmail !== 'function') {
+    throw new Error('Password reset is unavailable right now. Please contact irishfishinghub@gmail.com.');
+  }
+  try {
+    await firebaseAuth.sendPasswordResetEmail(emailLower, { url: 'https://irishfishinghub.com/', handleCodeInApp: false });
+    return { sent: true, provider: 'firebase' };
+  } catch (err) {
+    if (err && (err.code === 'auth/unauthorized-continue-uri' || err.code === 'auth/invalid-continue-uri')) {
+      await firebaseAuth.sendPasswordResetEmail(emailLower);
+      return { sent: true, provider: 'firebase' };
+    }
+    throw err;
+  }
+}
+
+async function sendVerificationEmailSafe(fbUser, options = {}) {
+  if (!fbUser) return { sent: false, alreadyVerified: false, provider: null };
+
+  // 1. Primary path: server-side official Firebase verification link delivered via Gmail SMTP
+  // (irishfishinghub@gmail.com) so Outlook/Hotmail/Yahoo/iCloud/Eir/Android providers don't silently drop it.
+  if (typeof fbUser.getIdToken === 'function' && typeof fetch === 'function') {
+    try {
+      const idToken = await fbUser.getIdToken(false);
+      const displayName = options.displayName || (state.user && state.user.name) || fbUser.displayName || '';
+      const res = await fetch(`${getAppApiBase()}/api/send-verification-email`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`
+        },
+        body: JSON.stringify({ name: displayName })
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (res.ok && data && data.ok) {
+        if (data.alreadyVerified) {
+          return { sent: false, alreadyVerified: true, provider: 'smtp' };
+        }
+        return { sent: true, alreadyVerified: false, provider: data.provider || 'smtp' };
+      }
+
+      // Respect server rate limit directly instead of hammering Firebase client SDK
+      if (res.status === 429 || data.code === 'rate_limited') {
+        const rateErr = new Error(data.error || 'Please wait a moment before requesting another verification email.');
+        rateErr.code = 'auth/too-many-requests';
+        throw rateErr;
+      }
+
+      console.warn('[Auth] Server verification email unavailable, falling back to Firebase Auth email:', res.status, data.error || data.code || '');
+    } catch (apiErr) {
+      if (apiErr && apiErr.code === 'auth/too-many-requests') {
+        throw apiErr;
+      }
+      console.warn('[Auth] Server verification email request failed, falling back to Firebase Auth:', apiErr && (apiErr.message || apiErr));
+    }
+  }
+
+  // 2. Fallback path: Firebase Auth built-in client verification email
+  if (typeof fbUser.sendEmailVerification !== 'function') {
+    throw new Error('Email verification is not available in this session. Please log out and sign back in.');
+  }
+
   try {
     await fbUser.sendEmailVerification({ url: 'https://irishfishinghub.com/', handleCodeInApp: false });
-    return true;
+    return { sent: true, alreadyVerified: false, provider: 'firebase' };
   } catch (err) {
     // Fallback without actionCodeSettings if continue URL isn't in Authorized Domains yet
     if (err && (err.code === 'auth/unauthorized-continue-uri' || err.code === 'auth/invalid-continue-uri')) {
       try {
         await fbUser.sendEmailVerification();
-        return true;
+        return { sent: true, alreadyVerified: false, provider: 'firebase' };
       } catch (innerErr) {
         console.warn('[Auth] Verification email fallback failed:', innerErr.code || innerErr.message);
         throw innerErr;
@@ -5351,12 +5572,14 @@ window.requireVerifiedEmailForAction = (actionLabel = 'doing this') => {
   if (state.user.emailVerified === true || state.user.requiresEmailVerification !== true) {
     return true;
   }
-  const wantResend = confirm(
-    `Please verify your email address (${state.user.email}) before ${actionLabel}.\n\n` +
-    `Check your inbox and spam folder for the verification link from Irish Fishing Hub.\n\n` +
-    `Click OK to resend the verification email now.`
-  );
-  if (wantResend) {
+  // Open the interactive Verify / Change Email modal directly (native confirm()/alert() can be silently blocked in Android WebViews & in-app browsers)
+  if (typeof openEmailVerificationActionModal === 'function') {
+    openEmailVerificationActionModal('verify');
+    showVerifyActionStatus(
+      `Please verify your email address (${state.user.email}) before ${actionLabel}. Tap "Send Verification Link" below and check your inbox (and spam folder), or switch to "Change Email" if there is a typo.`,
+      'info'
+    );
+  } else {
     resendVerificationEmail();
   }
   return false;
@@ -5366,38 +5589,32 @@ window.handleForgotPassword = async () => {
   const emailInput = document.getElementById('auth-email');
   let email = (emailInput ? emailInput.value : '').trim();
   if (!email) {
-    email = (prompt('Enter the email address for your account to receive a password reset link:') || '').trim();
-    if (!email) return;
-    if (emailInput) emailInput.value = email;
+    showAuthStatusBanner('Enter your email address in the box above, then tap "Forgot password?" again.', 'info');
+    if (emailInput) emailInput.focus();
+    return;
   }
   const emailLower = email.toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailLower)) {
     return showAuthStatusBanner('Please enter a valid email address first.', 'error');
   }
-  if (!firebaseAuth || typeof firebaseAuth.sendPasswordResetEmail !== 'function') {
-    return showAuthStatusBanner('Password reset is unavailable right now. Please contact irishfishinghub@gmail.com.', 'error');
+  const suggested = detectEmailTypo(emailLower);
+  if (suggested) {
+    return showAuthStatusBanner(`That email looks like a typo — did you mean ${suggested}? Please check and try again.`, 'error');
   }
 
   showAuthStatusBanner('Sending password reset email...', 'info');
   try {
-    try {
-      await firebaseAuth.sendPasswordResetEmail(emailLower, { url: 'https://irishfishinghub.com/', handleCodeInApp: false });
-    } catch (err) {
-      if (err && (err.code === 'auth/unauthorized-continue-uri' || err.code === 'auth/invalid-continue-uri')) {
-        await firebaseAuth.sendPasswordResetEmail(emailLower);
-      } else {
-        throw err;
-      }
-    }
-    showAuthStatusBanner(`✅ Password reset link sent to ${emailLower}. Check your inbox (and spam folder).`, 'success');
+    const result = await sendPasswordResetEmailSafe(emailLower);
+    const fromHint = result && result.provider === 'smtp' ? ' from irishfishinghub@gmail.com' : '';
+    showAuthStatusBanner(`✅ If an account exists for ${emailLower}, a password reset link has been sent${fromHint}. Check your inbox (and spam folder).`, 'success');
   } catch (err) {
     console.warn('[Auth] Password reset failed:', err.code || err.message);
-    if (err.code === 'auth/too-many-requests') {
-      showAuthStatusBanner('Too many reset attempts. Please wait a few minutes and try again.', 'error');
-    } else if (err.code === 'auth/user-not-found') {
+    if (err && err.code === 'auth/too-many-requests') {
+      showAuthStatusBanner(err.message || 'Too many reset attempts. Please wait a few minutes and try again.', 'error');
+    } else if (err && err.code === 'auth/user-not-found') {
       showAuthStatusBanner('No account found with that email address.', 'error');
     } else {
-      showAuthStatusBanner('Could not send reset email: ' + (err.message || 'Please try again.'), 'error');
+      showAuthStatusBanner('Could not send reset email: ' + ((err && err.message) || 'Please try again.'), 'error');
     }
   }
 };
@@ -5445,10 +5662,14 @@ window.handleAuthSubmit = async () => {
   if (state.authMode === 'signup') {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(emailLower)) {
-      return alert('Please enter a valid email address (e.g. name@example.com).');
+      return showAuthStatusBanner('Please enter a valid email address (e.g. name@example.com).', 'error');
+    }
+    const typoSuggestion = detectEmailTypo(emailLower);
+    if (typoSuggestion) {
+      return showAuthStatusBanner(`⚠️ That email looks like a typo — did you mean ${typoSuggestion}? Please fix it before signing up so you receive your verification link.`, 'error');
     }
     if (isAdminEmail) {
-      return alert('This email is reserved for administrators. Please log in instead.');
+      return showAuthStatusBanner('This email is reserved for administrators. Please log in instead.', 'error');
     }
   }
 
@@ -5631,6 +5852,8 @@ window.handleAuthSubmit = async () => {
 
         let authUid = null;
         let verificationSent = false;
+        let verificationProvider = null;
+        let verificationSendError = '';
         let isVerified = false;
         if (firebaseAuth && typeof firebaseAuth.createUserWithEmailAndPassword === 'function') {
           try {
@@ -5639,8 +5862,16 @@ window.handleAuthSubmit = async () => {
             isVerified = Boolean(cred.user?.emailVerified);
             if (cred.user && !isVerified) {
               try {
-                verificationSent = await sendVerificationEmailSafe(cred.user);
+                const vRes = await sendVerificationEmailSafe(cred.user, { displayName: username });
+                if (vRes && vRes.alreadyVerified) {
+                  isVerified = true;
+                } else if (vRes && vRes.sent) {
+                  verificationSent = true;
+                  verificationProvider = vRes.provider || null;
+                  _lastVerifyEmailSentAt = Date.now();
+                }
               } catch (vErr) {
+                verificationSendError = (vErr && vErr.message) || 'Could not send verification email automatically.';
                 console.warn('[Auth Flow] Initial verification email failed:', vErr.code || vErr.message);
               }
             }
@@ -5674,6 +5905,8 @@ window.handleAuthSubmit = async () => {
           active: true
         });
         state._justSentVerificationEmail = verificationSent;
+        state._verificationProvider = verificationProvider;
+        state._verificationSendError = verificationSendError;
       }
     } catch (error) {
       console.warn('[Auth Flow] Firebase auth check failed:', error);
@@ -5742,19 +5975,41 @@ window.handleAuthSubmit = async () => {
 
   // Notify new signup about verification email, then trigger walkthrough
   if (state.authMode === 'signup') {
-    if (state._justSentVerificationEmail) {
-      state._justSentVerificationEmail = false;
-      alert(`📧 Account created! We sent a verification link to ${state.user.email}.\n\nPlease check your inbox (and spam folder) to verify your email and unlock posting.`);
-    }
-    setTimeout(() => {
-      const hasSeenWalkthrough = localStorage.getItem('hasSeenWalkthrough');
-      if (!hasSeenWalkthrough) {
-        if (confirm("Registration successful! 🎣\n\nWould you like a quick 5-step tour of the Irish Fishing Hub to see how everything works?")) {
-          startWalkthrough();
-        }
-        localStorage.setItem('hasSeenWalkthrough', 'true');
+    const justSent = Boolean(state._justSentVerificationEmail);
+    const provider = state._verificationProvider || null;
+    const sendErr = state._verificationSendError || '';
+    state._justSentVerificationEmail = false;
+    state._verificationProvider = null;
+    state._verificationSendError = '';
+
+    if (state.user.requiresEmailVerification && typeof openEmailVerificationActionModal === 'function') {
+      openEmailVerificationActionModal('verify');
+      if (justSent) {
+        const fromHint = provider === 'smtp' ? ' from irishfishinghub@gmail.com' : '';
+        showVerifyActionStatus(
+          `✅ Account created! We sent a verification link to ${state.user.email}${fromHint}. Check your inbox (and spam folder), tap the link, then tap Refresh Status.`,
+          'success'
+        );
+      } else {
+        showVerifyActionStatus(
+          `⚠️ Account created, but we couldn't send the verification email automatically${sendErr ? ` (${sendErr})` : ''}. Tap "Send Verification Link" below to retry, or switch to "Change Email" if there is a typo.`,
+          'error'
+        );
       }
-    }, 500); // Small delay to let the modal close fully
+    } else {
+      if (justSent) {
+        alert(`📧 Account created! We sent a verification link to ${state.user.email}.\n\nPlease check your inbox (and spam folder) to verify your email and unlock posting.`);
+      }
+      setTimeout(() => {
+        const hasSeenWalkthrough = localStorage.getItem('hasSeenWalkthrough');
+        if (!hasSeenWalkthrough) {
+          if (confirm("Registration successful! 🎣\n\nWould you like a quick 5-step tour of the Irish Fishing Hub to see how everything works?")) {
+            startWalkthrough();
+          }
+          localStorage.setItem('hasSeenWalkthrough', 'true');
+        }
+      }, 500); // Small delay to let the modal close fully
+    }
   }
 };
 
@@ -6085,6 +6340,29 @@ window.removeProfilePB = (pbId) => {
 // ============================================
 let _lastVerifyEmailSentAt = 0;
 
+function showProfileVerifyStatus(message, type = 'info') {
+  const box = document.getElementById('profile-verify-status');
+  if (!box) return false;
+  if (!message) {
+    box.style.display = 'none';
+    box.textContent = '';
+    box.removeAttribute('data-status');
+    return true;
+  }
+  const palette = type === 'success'
+    ? { bg: 'rgba(16, 185, 129, 0.16)', border: 'rgba(16, 185, 129, 0.48)', color: '#6ee7b7' }
+    : type === 'error'
+      ? { bg: 'rgba(239, 68, 68, 0.16)', border: 'rgba(239, 68, 68, 0.48)', color: '#fca5a5' }
+      : { bg: 'rgba(0, 212, 255, 0.14)', border: 'rgba(0, 212, 255, 0.4)', color: '#7dd3fc' };
+  box.setAttribute('data-status', type);
+  box.style.background = palette.bg;
+  box.style.border = `1px solid ${palette.border}`;
+  box.style.color = palette.color;
+  box.textContent = message;
+  box.style.display = 'block';
+  return true;
+}
+
 window.updateProfileSecurityUI = () => {
   if (!state.user) return;
   const fbUser = (firebaseAuth && firebaseAuth.currentUser) ? firebaseAuth.currentUser : null;
@@ -6120,7 +6398,11 @@ window.updateProfileSecurityUI = () => {
   }
 
   if (verifyBanner) {
-    verifyBanner.style.display = (!isVerified && (fbUser || state.user.authUid)) ? 'block' : 'none';
+    const showBanner = !isVerified && Boolean(fbUser || state.user.authUid || state.user.requiresEmailVerification);
+    verifyBanner.style.display = showBanner ? 'block' : 'none';
+    if (!showBanner) {
+      showProfileVerifyStatus('');
+    }
   }
 
   if (pwdForm) {
@@ -6133,40 +6415,86 @@ window.updateProfileSecurityUI = () => {
 };
 
 window.resendVerificationEmail = async () => {
-  const fbUser = firebaseAuth && firebaseAuth.currentUser;
-  if (!fbUser) {
-    return alert('Please log out and log back in with your email and password so we can send a fresh verification link.');
-  }
-  if (fbUser.emailVerified) {
-    state.user.emailVerified = true;
-    state.user.requiresEmailVerification = false;
-    persistUserData(true);
-    updateProfileSecurityUI();
-    return alert('✅ Your email is already verified!');
-  }
-
-  const now = Date.now();
-  const waitSec = Math.ceil((60000 - (now - _lastVerifyEmailSentAt)) / 1000);
-  if (waitSec > 0) {
-    return alert(`Please wait ${waitSec} seconds before requesting another verification email.`);
-  }
-
   const btn = document.getElementById('btn-resend-verify');
+  const banner = document.getElementById('profile-verify-banner');
+  const hasInlineBanner = Boolean(banner && banner.style.display !== 'none' && document.getElementById('profile-verify-status'));
+
+  const showFeedback = (msg, type = 'info') => {
+    if (hasInlineBanner) {
+      showProfileVerifyStatus(msg, type);
+    } else if (typeof openEmailVerificationActionModal === 'function') {
+      openEmailVerificationActionModal('verify');
+      showVerifyActionStatus(msg, type);
+    } else {
+      alert(msg);
+    }
+  };
+
   if (btn) {
     btn.disabled = true;
     btn.textContent = 'Sending...';
   }
+  if (hasInlineBanner) {
+    showProfileVerifyStatus('Preparing verification email...', 'info');
+  }
 
   try {
-    await sendVerificationEmailSafe(fbUser);
+    const fbUser = await waitForFirebaseAuthUser(2500);
+    if (!fbUser) {
+      const msg = 'Your login session needs a quick password confirmation before we can resend your verification link.';
+      showFeedback(msg, 'info');
+      if (typeof openEmailVerificationActionModal === 'function') {
+        openEmailVerificationActionModal('verify');
+        showVerifyActionStatus('Please enter your account password below to re-link your session and send a fresh verification link.', 'info');
+      }
+      return;
+    }
+
+    // Check fresh status from Firebase first in case they already clicked an earlier link
+    try { await fbUser.reload(); } catch (e) {}
+
+    if (fbUser.emailVerified) {
+      state.user.emailVerified = true;
+      state.user.requiresEmailVerification = false;
+      persistUserData(true);
+      updateProfileSecurityUI();
+      showFeedback('✅ Your email is already verified!', 'success');
+      return;
+    }
+
+    const now = Date.now();
+    const waitSec = Math.ceil((45000 - (now - _lastVerifyEmailSentAt)) / 1000);
+    if (waitSec > 0) {
+      showFeedback(`Please wait ${waitSec}s before requesting another verification email (check your inbox & spam folder for an email from irishfishinghub@gmail.com).`, 'info');
+      return;
+    }
+
+    if (hasInlineBanner) {
+      showProfileVerifyStatus(`Sending verification email to ${fbUser.email}...`, 'info');
+    }
+
+    const result = await sendVerificationEmailSafe(fbUser);
+    if (result && result.alreadyVerified) {
+      state.user.emailVerified = true;
+      state.user.requiresEmailVerification = false;
+      persistUserData(true);
+      updateProfileSecurityUI();
+      showFeedback('✅ Your email is already verified!', 'success');
+      return;
+    }
+
     _lastVerifyEmailSentAt = Date.now();
-    alert(`📧 Verification email sent to ${fbUser.email}! Check your inbox and spam folder.`);
+    const fromHint = result && result.provider === 'smtp' ? ' from irishfishinghub@gmail.com' : '';
+    showFeedback(
+      `✅ Verification email sent to ${fbUser.email}${fromHint}! Check your inbox and spam folder, click the link, then tap "I've Verified".`,
+      'success'
+    );
   } catch (err) {
     console.warn('[Auth] Resend verification failed:', err.code || err.message);
-    if (err.code === 'auth/too-many-requests') {
-      alert('Too many requests. Please wait a few minutes and check your inbox/spam folder.');
+    if (err && err.code === 'auth/too-many-requests') {
+      showFeedback(err.message || 'Too many requests. Please wait a minute and check your inbox/spam folder.', 'error');
     } else {
-      alert('Could not send verification email: ' + (err.message || 'Please try again.'));
+      showFeedback('Could not send verification email: ' + ((err && err.message) || 'Please check your connection and try again.'), 'error');
     }
   } finally {
     if (btn) {
@@ -6177,10 +6505,24 @@ window.resendVerificationEmail = async () => {
 };
 
 window.refreshEmailVerificationStatus = async (fromModal = false) => {
-  const fbUser = firebaseAuth && firebaseAuth.currentUser;
+  const banner = document.getElementById('profile-verify-banner');
+  const hasInlineBanner = !fromModal && Boolean(banner && banner.style.display !== 'none' && document.getElementById('profile-verify-status'));
+  const showFeedback = (msg, type = 'info') => {
+    if (fromModal) {
+      showVerifyActionStatus(msg, type);
+    } else if (hasInlineBanner) {
+      showProfileVerifyStatus(msg, type);
+    } else {
+      alert(msg);
+    }
+  };
+
+  showFeedback('Checking verification status...', 'info');
+  const fbUser = await waitForFirebaseAuthUser(2500);
   if (!fbUser) {
-    const msg = 'Please confirm your password above or log out and sign back in to refresh your verification status.';
-    return fromModal ? showVerifyActionStatus(msg, 'error') : alert(msg);
+    const msg = 'Please confirm your password or log out and sign back in to refresh your verification status.';
+    showFeedback(msg, 'error');
+    return;
   }
   try {
     await fbUser.reload();
@@ -6199,21 +6541,21 @@ window.refreshEmailVerificationStatus = async (fromModal = false) => {
         showVerifyActionStatus(`✅ Email verified (${state.user.email})! Full account protection is now active.`, 'success');
         setTimeout(() => closeEmailVerificationActionModal(), 1600);
       } else {
-        alert('✅ Email verified! Full posting access is now unlocked.');
+        showAppToast('✅ Email verified! Full posting access is now unlocked.', 'success');
       }
     } else if (updatedEmail) {
       persistUserData(true);
       updateProfileSecurityUI();
       const msg = `Email updated to ${state.user.email}, still waiting on verification link click.`;
-      fromModal ? showVerifyActionStatus(msg, 'info') : alert(msg);
+      showFeedback(msg, 'info');
     } else {
       const msg = 'Not verified yet — click the link we emailed to ' + (state.user.pendingEmail || fbUser.email) + ' (check spam/junk), then tap Refresh again.';
-      fromModal ? showVerifyActionStatus(msg, 'info') : alert(msg);
+      showFeedback(msg, 'info');
     }
   } catch (err) {
     console.warn('[Auth] Reload verification failed:', err);
     const msg = 'Could not check status right now: ' + (err.message || 'Please try again.');
-    fromModal ? showVerifyActionStatus(msg, 'error') : alert(msg);
+    showFeedback(msg, 'error');
   }
 };
 
@@ -6228,6 +6570,7 @@ function showVerifyActionStatus(message, type = 'info') {
   if (!message) {
     box.style.display = 'none';
     box.textContent = '';
+    box.removeAttribute('data-status');
     return;
   }
   const palette = type === 'success'
@@ -6235,6 +6578,7 @@ function showVerifyActionStatus(message, type = 'info') {
     : type === 'error'
       ? { bg: 'rgba(239, 68, 68, 0.14)', border: 'rgba(239, 68, 68, 0.45)', color: '#fca5a5' }
       : { bg: 'rgba(0, 212, 255, 0.12)', border: 'rgba(0, 212, 255, 0.35)', color: '#7dd3fc' };
+  box.setAttribute('data-status', type);
   box.style.background = palette.bg;
   box.style.border = `1px solid ${palette.border}`;
   box.style.color = palette.color;
@@ -6256,7 +6600,13 @@ window.openEmailVerificationActionModal = (initialTab = 'verify', notifId = null
   const legacyWrap = document.getElementById('verify-legacy-pwd-wrap');
   const hasFbUser = Boolean(firebaseAuth && firebaseAuth.currentUser);
   if (legacyWrap) {
-    legacyWrap.style.display = hasFbUser ? 'none' : 'block';
+    legacyWrap.style.display = (hasFbUser || !window._fbAuthInitialStateResolved) ? 'none' : 'block';
+    if (!hasFbUser && !window._fbAuthInitialStateResolved) {
+      waitForFirebaseAuthUser(2500).then((resolvedUser) => {
+        const wrap = document.getElementById('verify-legacy-pwd-wrap');
+        if (wrap) wrap.style.display = resolvedUser ? 'none' : 'block';
+      }).catch(() => {});
+    }
   }
   const legacyPwd = document.getElementById('verify-legacy-password');
   if (legacyPwd) legacyPwd.value = '';
@@ -6307,16 +6657,24 @@ window.switchEmailActionModalTab = (tab) => {
 window.triggerVerifyCurrentEmail = async () => {
   if (!state.user) return;
   const btn = document.getElementById('btn-modal-send-verify');
-  let fbUser = firebaseAuth && firebaseAuth.currentUser;
 
   if (btn) {
     btn.disabled = true;
     btn.textContent = 'Sending...';
   }
+  showVerifyActionStatus('Preparing verification link...', 'info');
 
   try {
+    let fbUser = await waitForFirebaseAuthUser(2500);
+    if (fbUser) {
+      const legacyWrap = document.getElementById('verify-legacy-pwd-wrap');
+      if (legacyWrap) legacyWrap.style.display = 'none';
+    }
+
     // If legacy account isn't signed into Firebase Auth yet, enroll/sign-in with their password first
     if (!fbUser) {
+      const legacyWrap = document.getElementById('verify-legacy-pwd-wrap');
+      if (legacyWrap) legacyWrap.style.display = 'block';
       const pwd = (document.getElementById('verify-legacy-password')?.value || '');
       if (!pwd) {
         showVerifyActionStatus('Please enter your account password above so we can send your verification link.', 'error');
@@ -6346,10 +6704,11 @@ window.triggerVerifyCurrentEmail = async () => {
         state.user.authUid = fbUser.uid;
         delete state.user.password;
         persistUserData(true);
-        const legacyWrap = document.getElementById('verify-legacy-pwd-wrap');
         if (legacyWrap) legacyWrap.style.display = 'none';
       }
     }
+
+    try { await fbUser.reload(); } catch (e) {}
 
     if (fbUser.emailVerified) {
       state.user.emailVerified = true;
@@ -6361,26 +6720,37 @@ window.triggerVerifyCurrentEmail = async () => {
     }
 
     const now = Date.now();
-    const waitSec = Math.ceil((60000 - (now - _lastVerifyEmailSentAt)) / 1000);
+    const waitSec = Math.ceil((45000 - (now - _lastVerifyEmailSentAt)) / 1000);
     if (waitSec > 0) {
-      showVerifyActionStatus(`Please wait ${waitSec}s before requesting another link (check your inbox & spam folder).`, 'info');
+      showVerifyActionStatus(`Please wait ${waitSec}s before requesting another link (check your inbox & spam folder for an email from irishfishinghub@gmail.com).`, 'info');
       return;
     }
 
-    await sendVerificationEmailSafe(fbUser);
+    showVerifyActionStatus(`Sending verification link to ${fbUser.email}...`, 'info');
+    const result = await sendVerificationEmailSafe(fbUser);
+    if (result && result.alreadyVerified) {
+      state.user.emailVerified = true;
+      state.user.requiresEmailVerification = false;
+      persistUserData(true);
+      updateProfileSecurityUI();
+      showVerifyActionStatus('✅ Your email is already verified!', 'success');
+      return;
+    }
+
     _lastVerifyEmailSentAt = Date.now();
     if (_activeVerifyNotifId && firebaseDB) {
       firebaseDB.ref(`users/${state.user.id}/notifications/${_activeVerifyNotifId}`).update({ read: true }).catch(() => {});
     }
-    showVerifyActionStatus(`✅ Verification link sent to ${fbUser.email}! Open your inbox (and spam folder), click the link, then tap Refresh Status.`, 'success');
+    const fromHint = result && result.provider === 'smtp' ? ' from irishfishinghub@gmail.com' : '';
+    showVerifyActionStatus(`✅ Verification link sent to ${fbUser.email}${fromHint}! Open your inbox (and spam folder), click the link, then tap Refresh Status.`, 'success');
   } catch (err) {
     console.warn('[Auth] Modal verification failed:', err.code || err.message);
-    if (err.code === 'auth/too-many-requests') {
-      showVerifyActionStatus('Too many requests. Please wait a few minutes and check your inbox/spam folder.', 'error');
-    } else if (err.code === 'auth/wrong-password') {
+    if (err && err.code === 'auth/too-many-requests') {
+      showVerifyActionStatus(err.message || 'Too many requests. Please wait a minute and check your inbox/spam folder.', 'error');
+    } else if (err && err.code === 'auth/wrong-password') {
       showVerifyActionStatus('Incorrect password. Please try again.', 'error');
     } else {
-      showVerifyActionStatus('Could not send verification link: ' + (err.message || 'Please try again.'), 'error');
+      showVerifyActionStatus('Could not send verification link: ' + ((err && err.message) || 'Please try again.'), 'error');
     }
   } finally {
     if (btn) {
@@ -6398,6 +6768,10 @@ window.handleChangeEmailSubmit = async () => {
 
   if (!newEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
     return showVerifyActionStatus('Please enter a valid new email address.', 'error');
+  }
+  const typoSuggestion = detectEmailTypo(newEmail);
+  if (typoSuggestion) {
+    return showVerifyActionStatus(`That email looks like a typo — did you mean ${typoSuggestion}? Please check before saving.`, 'error');
   }
   if (state.user.email && newEmail === state.user.email.toLowerCase()) {
     return showVerifyActionStatus('That is already your current email address — use the "Verify Email" tab instead.', 'info');
@@ -6575,22 +6949,14 @@ window.handleChangePassword = async () => {
 
 window.sendProfilePasswordReset = async () => {
   if (!state.user || !state.user.email) return;
-  if (!firebaseAuth || typeof firebaseAuth.sendPasswordResetEmail !== 'function') {
-    return alert('Password reset is unavailable right now.');
-  }
+  const emailLower = String(state.user.email).trim().toLowerCase();
+  showAppToast(`Sending password reset email to ${emailLower}...`, 'info', 3000);
   try {
-    try {
-      await firebaseAuth.sendPasswordResetEmail(state.user.email.toLowerCase(), { url: 'https://irishfishinghub.com/', handleCodeInApp: false });
-    } catch (err) {
-      if (err && (err.code === 'auth/unauthorized-continue-uri' || err.code === 'auth/invalid-continue-uri')) {
-        await firebaseAuth.sendPasswordResetEmail(state.user.email.toLowerCase());
-      } else {
-        throw err;
-      }
-    }
-    alert(`📧 Password reset link sent to ${state.user.email}! Check your inbox and spam folder.`);
+    const result = await sendPasswordResetEmailSafe(emailLower);
+    const fromHint = result && result.provider === 'smtp' ? ' from irishfishinghub@gmail.com' : '';
+    showAppToast(`✅ Password reset link sent to ${emailLower}${fromHint}! Check your inbox and spam folder.`, 'success', 6000);
   } catch (err) {
-    alert('Could not send reset link: ' + (err.message || 'Please try again.'));
+    showAppToast('Could not send reset link: ' + ((err && err.message) || 'Please try again.'), 'error', 6000);
   }
 };
 
@@ -6740,6 +7106,10 @@ async function syncFirebaseAuthVerificationState(fbUser) {
     const profileModal = document.getElementById('profile-modal');
     if (profileModal && profileModal.classList.contains('active')) {
       updateProfileSecurityUI();
+    }
+    const verifyLegacyWrap = document.getElementById('verify-legacy-pwd-wrap');
+    if (verifyLegacyWrap && fbUser) {
+      verifyLegacyWrap.style.display = 'none';
     }
   } catch (e) {
     console.warn('[Auth] Auth state verification sync skipped:', e.message);

@@ -4,12 +4,11 @@ const path = require('path');
 const sourceDir = __dirname;
 const targetDir = path.join(__dirname, 'www');
 
-// Explicit allowlist of production folders and files for the Capacitor / web bundle
-// (Prevents marketing mockups, ad templates, or dev scripts from being shipped)
+// Explicit allowlist of production frontend folders and files for Capacitor / static web bundle
+// (Excludes server-side api/ functions, marketing mockups, ad templates, and dev scripts)
 const includeItems = [
     'assets',
     'articles',
-    'api',
     'index.html',
     'about.html',
     'contact.html',
